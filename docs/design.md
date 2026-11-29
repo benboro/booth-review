@@ -329,9 +329,10 @@ records only where the site settles or applies them.
   18-UI-REVIEW 8 note.
 - Cell states: a known crew is a solid network-family fill, deepened toward black until
   white text on it reaches 7:1 (the mid-tone fills read poorly with black text; user
-  sign-off 2026-10-26); Crew TBA and not-listed
-  cells use a 0.18 family tint with a 4px family edge, and never `--muted` text on a
-  tint (Phase 18).
+  sign-off 2026-10-26). The CW is the exception (user 2026-11-29): its text and marks are
+  white too, on its own light-theme blue #1D96DB in both themes, which stays distinct from
+  Disney's blue at about 3.3:1 contrast. Crew TBA and not-listed cells use a 0.18 family tint
+  with a 4px family edge, and never `--muted` text on a tint (Phase 18).
 - Under a pick, non-matching cells fade to 0.3 and matching cells get an inset 2px `--ink`
   ring with a `--bg` keyline. This is a user-approved deviation from the accent ring in
   the Phase 18 context (D-21), because the ring has to read over every family fill in both
