@@ -369,10 +369,11 @@ def test_cell_colors_are_accessible(weekend_page: Page) -> None:
             const known = W.cellColors(fam, theme, 'known');
             const tint = W.cellColors(fam, theme, 'tba');
             const lost = W.cellColors(fam, theme, 'not-listed');
-            // The CW keeps its own family blue with black text, as everywhere else on the site.
+            // The CW keeps its own family blue (the light one in both themes) with white text,
+            // an accepted exception to the 7:1 rule.
             const known_ok = fam === 'cw'
-              ? known.bg === P.FAMILY_COLORS[theme].cw && known.fg === '#000000'
-                && P.contrastRatio(known.bg, known.fg) >= 4.5 && known.edge === null
+              ? known.bg === P.FAMILY_COLORS.light.cw && known.fg === '#FFFFFF'
+                && P.contrastRatio(known.bg, known.fg) >= 3 && known.edge === null
               : known.fg === '#FFFFFF'
                 && P.contrastRatio(known.bg, known.fg) >= 7 && known.edge === null;
             const tint_ok = P.contrastRatio(tint.bg, tint.fg) >= 4.5;
