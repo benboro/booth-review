@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -157,7 +157,22 @@ def test_cfb_post_without_week_number_takes_its_dates_week(setup) -> None:
     assert (paths.raw / CFB_DEST).read_text(encoding="utf-8") == CHAMPIONSHIP_POST
 
 
-def test_cfb_post_without_week_number_needs_a_week_holding_its_dates(
+def test_cfb_post_without_week_number_needs_a_week_holding_its_dates() -> None:
+    examined = examine(CHAMPIONSHIP_POST.encode(), cfb_week_from_dates=lambda _s, _d: None)
+    assert examined.status == "invalid"
+    assert examined.reason == (
+        "post names no week number and no vault schedule week holds its game dates"
+    )
+
+
+def test_schedule_week_holding_no_dates_is_none(setup) -> None:
+    paths, _incoming = setup
+    schedules = importer_module._Schedules(paths)
+    assert schedules.cfb_week(2026, [date(2026, 11, 7)]) == "10"
+    assert schedules.cfb_week(2026, [date(2026, 12, 25)]) is None
+
+
+def test_cfb_post_without_week_number_needs_a_schedule(
     git_vault: DataPaths, tmp_path: Path
 ) -> None:
     incoming = tmp_path / "incoming"
@@ -165,7 +180,7 @@ def test_cfb_post_without_week_number_needs_a_week_holding_its_dates(
     result = AaImporter(git_vault).run(incoming_dir=incoming)
     assert result.imported == []
     assert [s.reason for s in result.skipped_invalid] == [
-        "post names no week number and no vault schedule week holds its game dates"
+        "no CFBD schedule for the season in the vault"
     ]
 
 

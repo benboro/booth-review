@@ -185,7 +185,17 @@ def _season(league: League, title: str, slug: str, published: datetime | None) -
 
 
 WeekFromDates = Callable[[int, list[date]], str | None]
-"""Infers a CFB week label from a season and its post's dated game lines."""
+"""Infers a CFB week label from a season and its post's dated game lines.
+
+Returns None when no week holds most of them, and raises `NoScheduleError` when
+the vault has no schedule to infer from.
+"""
+
+_NO_CFB_SCHEDULE = "no CFBD schedule for the season in the vault"
+
+
+class NoScheduleError(Exception):
+    """The vault has no usable schedule for the season."""
 
 
 def examine(content: bytes, *, cfb_week_from_dates: WeekFromDates | None = None) -> Examined:
@@ -231,7 +241,10 @@ def examine(content: bytes, *, cfb_week_from_dates: WeekFromDates | None = None)
         return Examined("invalid", reason="post does not parse as a crews schedule", league=league)
     if week is None:
         assert cfb_week_from_dates is not None
-        week = cfb_week_from_dates(season, [t.date_et for t in parsed.times])
+        try:
+            week = cfb_week_from_dates(season, [t.date_et for t in parsed.times])
+        except NoScheduleError:
+            return Examined("invalid", reason=_NO_CFB_SCHEDULE, league=league)
         if week is None:
             reason = "post names no week number and no vault schedule week holds its game dates"
             return Examined("invalid", reason=reason, league=league)
@@ -316,7 +329,9 @@ class _Schedules:
         if season not in self._cfb:
             self._cfb[season] = _cfb_week_days(self._paths, season)
         spans = self._cfb[season]
-        if spans is None or not days:
+        if spans is None:
+            raise NoScheduleError(_NO_CFB_SCHEDULE)
+        if not days:
             return None
         for label, (start, end) in spans.items():
             if sum(start <= d < end for d in days) > len(days) * _WEEK_SHARE:
@@ -333,7 +348,7 @@ class _Schedules:
                 self._cfb[page.season] = _cfb_week_days(self._paths, page.season)
             spans = self._cfb[page.season]
             if spans is None:
-                return "no CFBD schedule for the season in the vault"
+                return _NO_CFB_SCHEDULE
             span = spans.get(page.week)
             inside = 0 if span is None else sum(span[0] <= d < span[1] for d in days)
         else:
