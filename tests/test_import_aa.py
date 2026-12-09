@@ -143,6 +143,40 @@ def test_post_without_week_number_is_refused() -> None:
     assert examine(page.encode()).reason == "post names no week number"
 
 
+CHAMPIONSHIP_POST = CFB_POST.replace(", Week 10", " for championship week").replace(
+    "invented-week-10-", "invented-championship-week-"
+)
+
+
+def test_cfb_post_without_week_number_takes_its_dates_week(setup) -> None:
+    paths, incoming = setup
+    _save(incoming, "champ.html", CHAMPIONSHIP_POST)
+    result = AaImporter(paths).run(incoming_dir=incoming)
+    assert [(r.league, r.week) for r in result.imported] == [("cfb", "10")]
+    assert not result.has_problems
+    assert (paths.raw / CFB_DEST).read_text(encoding="utf-8") == CHAMPIONSHIP_POST
+
+
+def test_cfb_post_without_week_number_needs_a_week_holding_its_dates(
+    git_vault: DataPaths, tmp_path: Path
+) -> None:
+    incoming = tmp_path / "incoming"
+    _save(incoming, "champ.html", CHAMPIONSHIP_POST)
+    result = AaImporter(git_vault).run(incoming_dir=incoming)
+    assert result.imported == []
+    assert [s.reason for s in result.skipped_invalid] == [
+        "post names no week number and no vault schedule week holds its game dates"
+    ]
+
+
+def test_nfl_post_without_week_number_is_still_refused_on_import(setup) -> None:
+    paths, incoming = setup
+    _save(incoming, "nfl.html", NFL_POST.replace("Week 9 ", "").replace("week-9-", ""))
+    result = AaImporter(paths).run(incoming_dir=incoming)
+    assert result.imported == []
+    assert [s.reason for s in result.skipped_invalid] == ["post names no week number"]
+
+
 def test_unparseable_post_is_refused() -> None:
     page = NFL_POST.replace('class="entry-content"', 'class="other"')
     assert examine(page.encode()).reason == "post does not parse as a crews schedule"
