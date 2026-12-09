@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +141,55 @@ def test_other_season_is_refused() -> None:
 def test_post_without_week_number_is_refused() -> None:
     page = NFL_POST.replace("Week 9 ", "").replace("week-9-", "")
     assert examine(page.encode()).reason == "post names no week number"
+
+
+CHAMPIONSHIP_POST = CFB_POST.replace(", Week 10", " for championship week").replace(
+    "invented-week-10-", "invented-championship-week-"
+)
+
+
+def test_cfb_post_without_week_number_takes_its_dates_week(setup) -> None:
+    paths, incoming = setup
+    _save(incoming, "champ.html", CHAMPIONSHIP_POST)
+    result = AaImporter(paths).run(incoming_dir=incoming)
+    assert [(r.league, r.week) for r in result.imported] == [("cfb", "10")]
+    assert not result.has_problems
+    assert (paths.raw / CFB_DEST).read_text(encoding="utf-8") == CHAMPIONSHIP_POST
+
+
+def test_cfb_post_without_week_number_needs_a_week_holding_its_dates() -> None:
+    examined = examine(CHAMPIONSHIP_POST.encode(), cfb_week_from_dates=lambda _s, _d: None)
+    assert examined.status == "invalid"
+    assert examined.reason == (
+        "post names no week number and no vault schedule week holds its game dates"
+    )
+
+
+def test_schedule_week_holding_no_dates_is_none(setup) -> None:
+    paths, _incoming = setup
+    schedules = importer_module._Schedules(paths)
+    assert schedules.cfb_week(2026, [date(2026, 11, 7)]) == "10"
+    assert schedules.cfb_week(2026, [date(2026, 12, 25)]) is None
+
+
+def test_cfb_post_without_week_number_needs_a_schedule(
+    git_vault: DataPaths, tmp_path: Path
+) -> None:
+    incoming = tmp_path / "incoming"
+    _save(incoming, "champ.html", CHAMPIONSHIP_POST)
+    result = AaImporter(git_vault).run(incoming_dir=incoming)
+    assert result.imported == []
+    assert [s.reason for s in result.skipped_invalid] == [
+        "no CFBD schedule for the season in the vault"
+    ]
+
+
+def test_nfl_post_without_week_number_is_still_refused_on_import(setup) -> None:
+    paths, incoming = setup
+    _save(incoming, "nfl.html", NFL_POST.replace("Week 9 ", "").replace("week-9-", ""))
+    result = AaImporter(paths).run(incoming_dir=incoming)
+    assert result.imported == []
+    assert [s.reason for s in result.skipped_invalid] == ["post names no week number"]
 
 
 def test_unparseable_post_is_refused() -> None:

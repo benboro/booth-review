@@ -12,7 +12,9 @@ Pages are identified by content, never by file name:
   "announcing schedule";
 - the week number comes from the title (else the slug) and the season from the
   4-digit year there (else the published date); only 2026 is imported, as for
-  the scripted crews fetch;
+  the scripted crews fetch. A college football post that names no week number
+  (AA's "championship week" post) takes the vault schedule's week holding most
+  of its dated game lines, and is refused when no week holds most of them;
 - the post must parse with ``parse_crews``, and most of its dated game lines
   must fall in that week of the vault's schedule (CFBD for college football,
   nflverse for the NFL), so a mislabelled or wrong-season save is refused;
@@ -39,7 +41,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
@@ -182,8 +184,26 @@ def _season(league: League, title: str, slug: str, published: datetime | None) -
     return published.year - 1 if published.month <= last_month else published.year
 
 
-def examine(content: bytes) -> Examined:
-    """Classify one saved file by its content alone (schedule checks come later)."""
+WeekFromDates = Callable[[int, list[date]], str | None]
+"""Infers a CFB week label from a season and its post's dated game lines.
+
+Returns None when no week holds most of them, and raises `NoScheduleError` when
+the vault has no schedule to infer from.
+"""
+
+_NO_CFB_SCHEDULE = "no CFBD schedule for the season in the vault"
+
+
+class NoScheduleError(Exception):
+    """The vault has no usable schedule for the season."""
+
+
+def examine(content: bytes, *, cfb_week_from_dates: WeekFromDates | None = None) -> Examined:
+    """Classify one saved file by its content (schedule checks come later).
+
+    A college football post that names no week takes ``cfb_week_from_dates``'s
+    week when given; without it, or when it finds none, the post is refused.
+    """
     if not content.strip():
         return Examined("invalid", reason="empty file")
     text = content.decode("utf-8", errors="replace")
@@ -205,7 +225,7 @@ def examine(content: bytes) -> Examined:
     if league is None or not _is_schedule_post(slug, title):
         return Examined("unrecognized")
     week = _week(title, slug)
-    if week is None:
+    if week is None and (league != "cfb" or cfb_week_from_dates is None):
         return Examined("invalid", reason="post names no week number", league=league)
     # A season is needed before parsing (January and later dates roll to the next year).
     published = _published_hint(text)
@@ -219,6 +239,15 @@ def examine(content: bytes) -> Examined:
         parsed = parse_crews(text, season=season)
     except AaCrewsParseError:
         return Examined("invalid", reason="post does not parse as a crews schedule", league=league)
+    if week is None:
+        assert cfb_week_from_dates is not None
+        try:
+            week = cfb_week_from_dates(season, [t.date_et for t in parsed.times])
+        except NoScheduleError:
+            return Examined("invalid", reason=_NO_CFB_SCHEDULE, league=league)
+        if week is None:
+            reason = "post names no week number and no vault schedule week holds its game dates"
+            return Examined("invalid", reason=reason, league=league)
     page = AaPostPage(
         league=league,
         season=season,
@@ -295,6 +324,20 @@ class _Schedules:
         self._cfb: dict[int, dict[str, tuple[date, date]] | None] = {}
         self._nfl: dict[int, dict[str, set[date]] | None] = {}
 
+    def cfb_week(self, season: int, days: list[date]) -> str | None:
+        """The CFB week whose span holds most of ``days``, or None."""
+        if season not in self._cfb:
+            self._cfb[season] = _cfb_week_days(self._paths, season)
+        spans = self._cfb[season]
+        if spans is None:
+            raise NoScheduleError(_NO_CFB_SCHEDULE)
+        if not days:
+            return None
+        for label, (start, end) in spans.items():
+            if sum(start <= d < end for d in days) > len(days) * _WEEK_SHARE:
+                return label
+        return None
+
     def problem(self, page: AaPostPage) -> str | None:
         """Why `page`'s game dates don't fit its titled week, or None when they do."""
         days = [t.date_et for t in page.parsed.times]
@@ -305,7 +348,7 @@ class _Schedules:
                 self._cfb[page.season] = _cfb_week_days(self._paths, page.season)
             spans = self._cfb[page.season]
             if spans is None:
-                return "no CFBD schedule for the season in the vault"
+                return _NO_CFB_SCHEDULE
             span = spans.get(page.week)
             inside = 0 if span is None else sum(span[0] <= d < span[1] for d in days)
         else:
@@ -475,7 +518,7 @@ class AaImporter:
             if not path.is_file():
                 continue
             content = path.read_bytes()
-            examined = examine(content)
+            examined = examine(content, cfb_week_from_dates=schedules.cfb_week)
             if examined.status == "unrecognized":
                 result.unrecognized += 1
                 continue
