@@ -7168,6 +7168,13 @@ tr.is-matched > :first-child {
   margin-top: var(--space-sm);
 }
 
+/* The CFB Bowls week (one page for the whole postseason, user 2026-12-16) scrolls inside its
+   own box, so the sticky time axis stays at the top while the days scroll under it. */
+.wk-scroll--tall {
+  overflow: auto;
+  max-height: 70vh;
+}
+
 .wk-grid {
   position: relative;
   border-bottom: 1px solid var(--rule-strong);

@@ -95,16 +95,18 @@ blocks: `season`, `date`, `kickoff`, `time_slot`, `away_team`, `home_team`, `neu
 `away_rank`, `home_rank`, `network`, `outlets`, `crew`, `crew_source_url`,
 `crew_source_label`, `home_conference`, `away_conference`, `place`, `week`, `rivalry`. Each has the meaning of the same-named `telecasts` field, with these differences:
 
-- A row is an unplayed FBS-involving regular-season game of the current season, in weeks
-  up to and including the current weekend, that has no shipped telecast row (a game in
+- A row is an unplayed FBS-involving game of the current season (regular season, or
+  postseason in the Bowls week), in weeks up to and including the current weekend, that has no shipped telecast row (a game in
   `telecasts` or `telecasts_unrated` never appears here; the contract rejects a game in
   more than one block, count only).
 - Selection as built (`build/weekend.py`, `build/site_data.py`): the current weekend is
   the first numbered week whose last FBS-involving kickoff plus 4 hours is after the
   build time (`generated_at`, the input stamp), never CFBD's `completed` flag; after the
-  last numbered week it stays on that week. Rows are the season's FBS-involving regular
-  games in weeks up to and including it, so past weeks keep their unlisted games ("Crew
-  not listed"). Postseason games and other seasons never ship here. Rows sort by date,
+  last numbered week it is the Bowls week (`"B"`) when the season has FBS postseason
+  games, else the last numbered week. Rows are the season's FBS-involving games in weeks
+  up to and including it, so past weeks keep their unlisted games ("Crew not listed").
+  Postseason games ship only once the Bowls week is current; other seasons never ship
+  here. Rows sort by date,
   kickoff (nulls last), home team, away team.
 - Rollover: the weekend advances on the first build whose inputs postdate the last
   game's kickoff plus 4 hours. In the job that is the first build after a games refresh
@@ -191,7 +193,7 @@ describes when the value is `null` instead of coerced to a placeholder like
 | `rivalry` | int \| null, index into `lookups.rivalries` | non-null only on a regular-season game that is the first meeting of a curated rivalry's two teams in that season, not counting conference championship games; a conference championship game (marked by CFBD from 2022 on, so null even when it comes before the rivalry game or is the only meeting) or a postseason meeting is null, and for earlier seasons a later rematch is null; resolved at build time from `data/reference/rivalries.csv`. The build reads CFBD's private game notes only as a yes/no test for a title game; no notes text ships | SITE-45 |
 | `place` | int \| null, index into `lookups.venues` | the game's own CFBD venue, so a neutral-site game sits at the venue's location, never the home team's city; null when the game has no venue id, its venue is missing from CFBD's venue list, or the venue has no coordinates (never guessed, never the home stadium; 04.18 D-16) | SITE-71 |
 | `booth` | int \| null, index into `lookups.booths` | the game's CFB booth tier for its network family and season (Phase 10); null when the game has no booth tier. Present in both blocks, so an unrated lead game keeps its tier | BOOTH-04 |
-| `week` | string \| null, a `lookups.weeks` label | the game's own week from its CFBD week, the label the This weekend tab files it under; null outside the schedule's season and for postseason games. A Labor Day Monday game keeps its week (`"1"`) even though its date falls in the next week's Monday-to-Sunday span, so the tab never relies on the date span alone (18-13). Present in all three blocks; the contract rejects a label that is not in `lookups.weeks` | Phase 18 |
+| `week` | string \| null, a `lookups.weeks` label | the game's own week from its CFBD week, the label the This weekend tab files it under; null outside the schedule's season and for non-FBS games; an FBS postseason game carries `"B"`, the Bowls week. A Labor Day Monday game keeps its week (`"1"`) even though its date falls in the next week's Monday-to-Sunday span, so the tab never relies on the date span alone (18-13). Present in all three blocks; the contract rejects a label that is not in `lookups.weeks` | Phase 18 |
 
 ### `time_slot` boundaries
 
@@ -250,7 +252,10 @@ Each `crew` entry is `{ person: int, role, feed }`:
 - **`weeks`**: `{ label, number, start, end }` — the current season's weeks for the This
   weekend stepper (Phase 18). `start` is the Monday and `end` the Sunday (ISO dates, ET);
   labels are unique, and `start` is never after `end`. Empty when the build has no
-  schedule.
+  schedule. When the season has FBS postseason games, the last entry is the Bowls week:
+  label `"B"` (506's postseason label), `number` one past the last numbered week, from the
+  Monday of the first postseason game's week to the Sunday of the last one's. The site
+  shows it as "Bowls" on one page with no day tabs.
 
 ### `freshness`
 

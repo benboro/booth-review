@@ -117,6 +117,53 @@ def test_current_label_after_last_week_stays_on_it() -> None:
     assert current_label(_season_games(), 2026, _et(12, 15, 12)) == "9"
 
 
+def _with_bowls() -> list[CfbdGame]:
+    post: dict[str, object] = {"season_type": "postseason"}
+    return [
+        *_season_games(),
+        _game(20, 1, _et(12, 15, 17), **post),
+        _game(21, 1, datetime(2027, 1, 2, 12, tzinfo=ET).astimezone(UTC), **post),
+        _game(22, 1, _et(12, 19, 12), home_classification="fcs", away_classification="fcs", **post),
+    ]
+
+
+def test_current_label_moves_to_bowls_after_the_last_numbered_week() -> None:
+    games = _with_bowls()
+    assert current_label(games, 2026, _et(10, 31, 15)) == "9"
+    assert current_label(games, 2026, _et(11, 1, 12)) == "B"
+    # It stays on Bowls once the bowls are played too.
+    assert current_label(games, 2026, datetime(2027, 2, 1, tzinfo=UTC)) == "B"
+
+
+def test_week_labels_put_fbs_postseason_games_in_bowls() -> None:
+    labels = week_labels(_with_bowls(), 2026)
+    assert labels[20] == "B"
+    assert labels[21] == "B"
+    assert 22 not in labels
+
+
+def test_week_refs_bowls_week_follows_and_spans_every_bowl() -> None:
+    refs = week_refs(_with_bowls(), 2026)
+    assert [r["label"] for r in refs] == ["8", "9", "B"]
+    assert refs[-1] == {"label": "B", "number": 10, "start": "2026-12-14", "end": "2027-01-03"}
+
+
+def test_week_refs_bowls_week_never_overlaps_the_last_numbered_week() -> None:
+    # A bowl on the Wednesday after week 9's Saturday sits in week 9's Monday-to-Sunday span.
+    post: dict[str, object] = {"season_type": "postseason"}
+    games = [
+        *_season_games(),
+        _game(30, 1, _et(10, 28, 19), **post),
+        _game(31, 1, _et(11, 14, 12), **post),
+    ]
+    refs = week_refs(games, 2026)
+    assert refs[-2]["end"] == "2026-11-01"
+    assert refs[-1] == {"label": "B", "number": 10, "start": "2026-11-02", "end": "2026-11-15"}
+    # Every bowl inside the last numbered week still gives a valid one-week span.
+    only = week_refs([*_season_games(), _game(30, 1, _et(10, 28, 19), **post)], 2026)
+    assert only[-1] == {"label": "B", "number": 10, "start": "2026-11-02", "end": "2026-11-08"}
+
+
 def test_current_label_before_first_week_is_first() -> None:
     assert current_label(_season_games(), 2026, _et(8, 1, 12)) == "8"
 

@@ -56,6 +56,7 @@ import { cfbWeekendPasses, isUnplayedGame } from './modules/weekend-data.js';
 import {
   currentWeek,
   dayToken,
+  isWholeWeek,
   reachableWeeks,
   selectedDay,
   selectedWeek,
@@ -330,6 +331,9 @@ function renderWeekendPanel() {
     isLatestWeek: week.number === current.number,
     games,
     day,
+    // The Bowls week is one page: every bowl under its day heading, in a box that scrolls.
+    allDays: isWholeWeek(week),
+    scrollY: isWholeWeek(week),
     past: data.weekend != null && week.number < data.weekend.number,
     missing: false,
     freshness: data.weekend,
@@ -378,7 +382,8 @@ function renderWeekendPanel() {
     weekendInstance = (mobileMedia.matches ? renderWeekendList : renderWeekend)(weekendPanelEl, model, opts);
   }
   weekendKind = kind;
-  const inDay = games.filter((g) => g.date === day || g.date == null);
+  // A whole-week page (Bowls) counts every game of the week; a day page counts its day.
+  const inDay = model.allDays ? games : games.filter((g) => g.date === day || g.date == null);
   const matching = pickActive ? inDay.filter((g) => passes(g) === true).length : inDay.length;
   return { matching, total: inDay.length };
 }

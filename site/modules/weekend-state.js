@@ -13,8 +13,23 @@ import { DAY_TOKENS, dayTabs, dayToken, defaultDay } from './weekend.js';
 
 export { DAY_TOKENS, dayToken };
 
-/** The label the stepper and subtitle show: `Week 9` for a numeric label, else the label. */
+/** 506's label for the postseason week the build ships after the last numbered week. */
+export const BOWLS_LABEL = 'B';
+
+/**
+ * Whether a week shows on one page with no day tabs: the Bowls week, whose games run across
+ * several calendar weeks (user 2026-12-16).
+ */
+export function isWholeWeek(week) {
+  return week != null && week.label === BOWLS_LABEL;
+}
+
+/**
+ * The label the stepper and subtitle show: `Week 9` for a numeric label, `Bowls` for the
+ * postseason week, else the label.
+ */
 export function weekDisplay(week) {
+  if (isWholeWeek(week)) return 'Bowls';
   return /^\d+$/.test(String(week.label)) ? `Week ${week.label}` : String(week.label);
 }
 
@@ -41,10 +56,10 @@ export function selectedWeek(data, state) {
   return hit ?? currentWeek(data);
 }
 
-/** The week's games and its day tabs (ISO dates). */
+/** The week's games and its day tabs (ISO dates); a whole-week page has no day tabs. */
 export function weekDays(data, week) {
   const games = cfbWeekendGames(data, week.label);
-  return { games, days: dayTabs(games) };
+  return { games, days: isWholeWeek(week) ? [] : dayTabs(games) };
 }
 
 /** The ISO date a state shows within a week's days: its token when present, else the default. */
