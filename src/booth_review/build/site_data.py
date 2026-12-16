@@ -45,7 +45,7 @@ from booth_review.build.shipped import (
     select_plotted_shipped,
     select_unrated_shipped,
 )
-from booth_review.build.weekend import current_label
+from booth_review.build.weekend import ScheduleInputs, current_label
 from booth_review.config import DataPaths
 from booth_review.contract.models import (
     SCHEMA_VERSION,
@@ -141,6 +141,11 @@ def _through_week(
     return None
 
 
+def _week_numbers(schedule: ScheduleInputs) -> dict[str, int]:
+    """Week label -> its number in lookups.weeks (the Bowls week follows the last one)."""
+    return {str(week["label"]): int(str(week["number"])) for week in schedule.weeks}
+
+
 def _scheduled_game_rows(
     tables: BuildTables,
     label: str | None,
@@ -148,24 +153,27 @@ def _scheduled_game_rows(
 ) -> list[dict[str, Any]]:
     """The games.parquet rows that ship in telecasts_scheduled (Phase 18, D-14/D-23).
 
-    FBS-involving regular-season games of the schedule's season whose week label is
-    numbered and no later than the current weekend's, and that no shipped telecast
-    row (rated or unrated) already covers. A game CFBD still lists at TBA takes the
-    kickoff Awful Announcing lists, when it has one. Sorted for byte stability: date, kickoff
-    (null last), home team, away team.
+    FBS-involving games of the schedule's season whose week (a numbered week, or the
+    Bowls week for a postseason game) is no later than the current weekend's, and that
+    no shipped telecast row (rated or unrated) already covers. A game CFBD still lists
+    at TBA takes the kickoff Awful Announcing lists, when it has one. Sorted for byte
+    stability: date, kickoff (null last), home team, away team.
     """
     schedule = tables.schedule
-    if label is None or not schedule.labels:
+    numbers = _week_numbers(schedule)
+    if label is None or not schedule.labels or label not in numbers:
         return []
-    last = int(label)
+    last = numbers[label]
     shipped_ids = {int(r["game_id"]) for r in shipped_rows}
     shipped_keys = {(r["date_et"], r["away_team"], r["home_team"]) for r in shipped_rows}
     rows: list[dict[str, Any]] = []
     for game in tables.games.iter_rows(named=True):
-        if game["season"] != schedule.season or game["season_type"] != "regular":
+        if game["season"] != schedule.season:
+            continue
+        if game["season_type"] not in ("regular", "postseason"):
             continue
         game_label = schedule.labels.get(int(game["game_id"]))
-        if game_label is None or not game_label.isdigit() or int(game_label) > last:
+        if game_label not in numbers or numbers[game_label] > last:
             continue
         if int(game["game_id"]) in shipped_ids:
             continue
@@ -223,12 +231,19 @@ def _build_freshness(tables: BuildTables, label: str | None = None) -> dict[str,
     viewership_ids: set[str] = set(
         season_telecasts.filter(pl.col("plotted"))["telecast_id"].to_list()
     )
+    numbers = _week_numbers(tables.schedule)
+    if label is not None and label not in numbers:
+        raise VaultStateError(f"freshness: weekend week {label!r} is not in lookups.weeks")
     return {
         "season": season,
         "crews_through_week": _through_week(crew_ids, game_by_telecast),
         "viewership_through_week": _through_week(viewership_ids, game_by_telecast),
         "weekend": (
-            {"label": label, "number": int(label), **tables.schedule.stamps.get(label, {})}
+            {
+                "label": label,
+                "number": numbers[label],
+                **tables.schedule.stamps.get(label, {}),
+            }
             if label is not None
             else None
         ),

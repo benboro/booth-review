@@ -7,19 +7,21 @@ request, no wall clock. The week logic itself is `job.gaps506.week_windows`
 and `job.gaps_espnpr.week_spans`; nothing here re-implements it.
 
 The current weekend is the first numbered week whose last FBS-involving
-kickoff plus GAME_LENGTH is after the build time. CFBD's `completed` flag is
-never read: it lags the real result by hours (RESEARCH Pitfall 2).
+kickoff plus GAME_LENGTH is after the build time; once every numbered week has
+been played it is the Bowls week (506's label "B"), one page holding every FBS
+postseason game. CFBD's `completed` flag is never read: it lags the real
+result by hours (RESEARCH Pitfall 2).
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from booth_review.build.crew_backup import ScheduledCrew
 from booth_review.config import DataPaths
-from booth_review.job.gaps506 import GAME_LENGTH, _entry_time, week_windows
+from booth_review.job.gaps506 import EASTERN, GAME_LENGTH, _entry_time, week_windows
 from booth_review.job.gaps_espnpr import espn_week_label, week_spans
 from booth_review.resolve.games import is_fbs_game
 from booth_review.resolve.networks import NetworkTable, primary_network
@@ -31,6 +33,8 @@ from booth_review.transport.cache import Manifest
 _NETWORK_MEDIA_TYPES = frozenset({"tv", "web"})
 _TIME_FMT = "%Y-%m-%dT%H:%M:%SZ"
 _SUNDAY_OFFSET = timedelta(days=6)
+# 506's label for its one postseason page; the site shows it as the Bowls week.
+BOWLS_LABEL = "B"
 
 WeekendStamps = dict[str, str | None]
 
@@ -42,7 +46,8 @@ class ScheduleInputs:
     season: int = 0
     games: tuple[CfbdGame, ...] = ()
     weeks: tuple[dict[str, object], ...] = ()
-    # CFBD game id -> 506/ESPN week label of that regular-season game.
+    # CFBD game id -> 506/ESPN week label of that FBS-involving game (BOWLS_LABEL for a
+    # postseason game).
     labels: dict[int, str] = field(default_factory=dict)
     # CFBD game id -> (network id or None, mapped tv/web outlet ids).
     networks: dict[int, tuple[str | None, list[str]]] = field(default_factory=dict)
@@ -64,11 +69,12 @@ def _numbered(windows: dict[str, tuple[datetime, datetime]]) -> list[str]:
 
 
 def current_label(games: Sequence[CfbdGame], season: int, now: datetime) -> str | None:
-    """The numbered week the This weekend view opens on at `now` (aware).
+    """The week label the This weekend view opens on at `now` (aware).
 
-    The first week whose last kickoff plus GAME_LENGTH is after `now`; after
-    the last numbered week it stays on that week (bowls deferred). None when
-    the season has no numbered week.
+    The first numbered week whose last kickoff plus GAME_LENGTH is after `now`;
+    after the last numbered week, the Bowls week when the season has FBS
+    postseason games, else the last numbered week. None when the season has no
+    numbered week.
     """
     if now.tzinfo is None:
         raise ValueError("current_label needs an aware datetime")
@@ -79,19 +85,34 @@ def current_label(games: Sequence[CfbdGame], season: int, now: datetime) -> str 
     for label in labels:
         if now <= windows[label][1] + GAME_LENGTH:
             return label
-    return labels[-1]
+    return BOWLS_LABEL if BOWLS_LABEL in windows else labels[-1]
 
 
 def week_labels(games: Sequence[CfbdGame], season: int) -> dict[int, str]:
-    """CFBD game id -> week label for every FBS-involving regular-season game."""
+    """CFBD game id -> week label for every FBS-involving game: a numbered label for a
+    regular-season game, BOWLS_LABEL for a postseason one."""
     fbs = _fbs_regular(games, season)
     windows = week_windows(fbs, season)
-    return {g.id: espn_week_label(g, windows) for g in fbs if g.season_type in (None, "regular")}
+    labels: dict[int, str] = {}
+    for game in fbs:
+        if game.season_type in (None, "regular"):
+            labels[game.id] = espn_week_label(game, windows)
+        elif game.season_type == "postseason":
+            labels[game.id] = BOWLS_LABEL
+    return labels
 
 
 def week_refs(games: Sequence[CfbdGame], season: int) -> list[dict[str, object]]:
-    """Each numbered week's label, number and Monday-to-Sunday ET dates, by number."""
-    spans = week_spans(_fbs_regular(games, season), season)
+    """Each numbered week's label, number and Monday-to-Sunday ET dates, by number, then
+    the Bowls week when the season has FBS postseason games.
+
+    The Bowls week numbers one past the last numbered week and runs from the Monday of
+    its first game's ET week (or the day after the last numbered week ends, when a bowl
+    shares that week) to the Sunday of its last game's, so it is one page however many
+    weeks the bowls and the playoff span, and its dates never overlap a numbered week's.
+    """
+    fbs = _fbs_regular(games, season)
+    spans = week_spans(fbs, season)
     refs: list[dict[str, object]] = []
     for label in sorted(spans, key=int):
         monday = spans[label]
@@ -101,6 +122,21 @@ def week_refs(games: Sequence[CfbdGame], season: int) -> list[dict[str, object]]
                 "number": int(label),
                 "start": monday.date().isoformat(),
                 "end": (monday + _SUNDAY_OFFSET).date().isoformat(),
+            }
+        )
+    window = week_windows(fbs, season).get(BOWLS_LABEL)
+    if window is not None and refs:
+        first = window[0].astimezone(EASTERN).date()
+        last = window[1].astimezone(EASTERN).date()
+        after_last_week = date.fromisoformat(str(refs[-1]["end"])) + timedelta(days=1)
+        start = max(first - timedelta(days=first.weekday()), after_last_week)
+        end = max(last + timedelta(days=6 - last.weekday()), start + _SUNDAY_OFFSET)
+        refs.append(
+            {
+                "label": BOWLS_LABEL,
+                "number": int(str(refs[-1]["number"])) + 1,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
             }
         )
     return refs
@@ -118,7 +154,7 @@ def schedule_networks(
     Radio and mobile rows are ignored. An outlet the crosswalk does not map
     leaves the network null; a game whose tv/web outlets all failed to map is
     counted in the second return value, among the `counted` game ids when
-    given (the schedule's FBS regular-season games, 18-13 F10). A
+    given (the schedule's FBS-involving games, bowls included, 18-13 F10). A
     primary_network_overrides.csv row replaces the network by CFBD game id, as
     the telecast build does (18-13 F20).
     """

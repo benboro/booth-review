@@ -771,3 +771,169 @@ def test_neutral_site_city_in_tooltip_table_and_panel(wk: Callable[..., Page]) -
         page.locator("#panel-body .panel-location").text_content()
         == "Foxhollow Park, Atlanta, GA (neutral site)"
     )
+
+
+# -- Bowls week (user 2026-12-16): one page for every bowl, no day tabs ---------------------
+
+BOWL_MORNING = "2026-12-18T09:00:00-05:00"
+
+
+def _bowls(dates: list[str]) -> Callable[[dict[str, Any]], None]:
+    """A tweak adding the Bowls week ("B", after week 5) as the current weekend, with one fox
+    bowl at 3:30 pm on each of `dates` (ET ISO dates)."""
+
+    def tweak(raw: dict[str, Any]) -> None:
+        raw["lookups"]["weeks"].append(
+            {"label": "B", "number": 6, "start": "2026-12-14", "end": "2027-01-10"}
+        )
+        raw["freshness"]["weekend"] = {**raw["freshness"]["weekend"], "label": "B", "number": 6}
+        sched = raw["telecasts_scheduled"]
+        for k, date in enumerate(dates):
+            row = {key: values[0] for key, values in sched.items()}
+            row.update(
+                date=date,
+                kickoff=f"{date}T15:30:00-05:00",
+                network=1,
+                away_team=k % 4,
+                home_team=4 + k % 4,
+                crew=[],
+                crew_source_url=None,
+                crew_source_label=None,
+                week="B",
+                rivalry=None,
+            )
+            for key, value in row.items():
+                sched[key].append(value)
+
+    return tweak
+
+
+def test_bowls_week_is_one_page_with_a_heading_per_day(wk: Callable[..., Page]) -> None:
+    dates = ["2026-12-19", "2026-12-19", "2026-12-26", "2027-01-01"]
+    page = wk(now=BOWL_MORNING, tweak=_bowls(dates))
+    assert page.locator(".wk-week").inner_text() == "Bowls"
+    assert page.locator("#chart-subtitle").inner_text() == "Bowls, all times ET"
+    assert page.locator(".wk-days .wk-day").count() == 0
+    assert page.locator(".wk-dayband-label").all_inner_texts() == [
+        "Sat. Dec. 19",
+        "Sat. Dec. 26",
+        "Fri. Jan. 1",
+    ]
+    assert page.locator(".wk-body .wk-cell").count() == 4
+    assert page.locator("#summary-count").inner_text().endswith(" of 4 games match")
+    next_button = page.locator(".wk-step--next")
+    assert next_button.get_attribute("aria-disabled") == "true"
+
+
+def test_bowls_week_scrolls_in_its_own_box_under_a_sticky_axis(wk: Callable[..., Page]) -> None:
+    dates = [f"2026-12-{d}" for d in range(14, 32)] + [f"2027-01-0{d}" for d in range(1, 4)]
+    page = wk(now=BOWL_MORNING, tweak=_bowls(dates))
+    box = page.locator(".wk-scroll--tall")
+    assert box.count() == 1
+    assert box.evaluate("el => el.scrollHeight > el.clientHeight + 100")
+    assert box.evaluate("el => el.clientHeight <= window.innerHeight * 0.7 + 1")
+    box.evaluate("el => { el.scrollTop = 600; }")
+    axis_top = page.locator(".wk-axis").evaluate("el => el.getBoundingClientRect().top")
+    box_top = box.evaluate("el => el.getBoundingClientRect().top")
+    assert abs(axis_top - box_top) < 2
+
+
+def test_bowls_week_drops_a_day_and_steps_back_to_day_tabs(wk: Callable[..., Page]) -> None:
+    page = wk("?view=weekend&day=sat", now=BOWL_MORNING, tweak=_bowls(["2026-12-19"]))
+    assert _url(page) == "?view=weekend"
+    assert page.locator(".wk-week").inner_text() == "Bowls"
+    page.locator(".wk-step--prev").click()
+    assert _url(page) == "?view=weekend&week=5"
+    assert page.locator(".wk-week").inner_text() == "Week 5"
+    assert page.locator(".wk-days .wk-day").count() == 2
+    assert page.locator(".wk-scroll--tall").count() == 0
+    page.locator(".wk-step--next").click()
+    assert _url(page) == "?view=weekend"
+    assert page.locator(".wk-dayband-label").all_inner_texts() == ["Sat. Dec. 19"]
+
+
+_BOWL_DATES = [f"2026-12-{d}" for d in range(14, 32)] + [f"2027-01-0{d}" for d in range(1, 4)]
+
+
+def _band_offset(page: Page, date: str) -> float:
+    """How far the day heading above `date`'s rows sits below the Bowls box's top edge."""
+    return page.evaluate(  # type: ignore[no-any-return]
+        """(d) => {
+            const box = document.querySelector('.wk-scroll--tall');
+            const band = box.querySelector(`.wk-dayrows[data-date="${d}"]`).previousElementSibling;
+            return band.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        }""",
+        date,
+    )
+
+
+def test_bowls_week_opens_at_todays_games(wk: Callable[..., Page]) -> None:
+    page = wk(now="2026-12-20T09:00:00-05:00", tweak=_bowls(_BOWL_DATES))
+    axis = page.locator(".wk-axis").evaluate("el => el.offsetHeight")
+    assert page.locator(".wk-scroll--tall").evaluate("el => el.scrollTop") > 0
+    assert abs(_band_offset(page, "2026-12-20") - axis) < 2
+
+
+def test_bowls_week_after_the_last_game_opens_at_the_last_day(wk: Callable[..., Page]) -> None:
+    page = wk(now="2027-01-20T09:00:00-05:00", tweak=_bowls(_BOWL_DATES))
+    box = page.locator(".wk-scroll--tall")
+    assert box.evaluate("el => Math.abs(el.scrollTop - (el.scrollHeight - el.clientHeight)) < 2")
+
+
+def test_bowls_box_keeps_its_place_across_rebuilds(wk: Callable[..., Page]) -> None:
+    page = wk(now=BOWL_MORNING, tweak=_bowls(_BOWL_DATES))
+    box = page.locator(".wk-scroll--tall")
+    box.evaluate("el => { el.scrollTop = 700; }")
+    set_theme(page, "dark")
+    assert page.locator(".wk-scroll--tall").evaluate("el => el.scrollTop") == 700
+    page.set_viewport_size({"width": 1300, "height": 900})
+    width = page.locator(".wk-grid").evaluate("el => el.style.width")
+    page.wait_for_function("(w) => document.querySelector('.wk-grid').style.width !== w", arg=width)
+    assert page.locator(".wk-scroll--tall").evaluate("el => el.scrollTop") == 700
+    # A filter pick remounts the view; the box still holds its place.
+    page.evaluate("window.__testHooks.setState({networks: ['fox']})")
+    settle(page)
+    assert page.locator(".wk-scroll--tall").evaluate("el => el.scrollTop") == 700
+
+
+def test_phone_bowls_week_is_one_list_with_dated_groups(wk_phone: Callable[..., Page]) -> None:
+    page = wk_phone(now=BOWL_MORNING, tweak=_bowls(["2026-12-19", "2026-12-26"]))
+    assert page.locator(".wk-days .wk-day").count() == 0
+    assert page.locator(".wk-week").inner_text() == "Bowls"
+    dates = page.locator("#weekend-panel .wk-group[data-date]").evaluate_all(
+        "g => g.map(e => e.dataset.date)"
+    )
+    assert dates == ["2026-12-19", "2026-12-26"]
+    assert page.locator("#weekend-panel .wk-item").count() == 2
+
+
+def test_bowls_day_heading_sticks_under_the_axis_while_its_rows_scroll(
+    wk: Callable[..., Page],
+) -> None:
+    page = wk(now=BOWL_MORNING, tweak=_bowls(_BOWL_DATES))
+    box = page.locator(".wk-scroll--tall")
+    # Scroll so a day's heading has passed the axis but most of its one row still shows (any
+    # further and the next heading starts pushing it up).
+    top = page.evaluate(
+        """() => {
+            const box = document.querySelector('.wk-scroll--tall');
+            const rows = box.querySelector('.wk-dayrows[data-date="2026-12-22"]');
+            box.scrollTop = 0;
+            const y = rows.getBoundingClientRect().top - box.getBoundingClientRect().top;
+            box.scrollTop = y - 32 + 6;
+            return box.getBoundingClientRect().top;
+        }"""
+    )
+    axis = page.locator(".wk-axis").evaluate("el => el.offsetHeight")
+    band = page.locator(".wk-dayrows[data-date='2026-12-22']").evaluate(
+        "el => el.previousElementSibling.getBoundingClientRect().top"
+    )
+    assert abs(band - (top + axis)) < 2
+    # The heading paints over its rows, not under them.
+    label = page.evaluate(
+        """(y) => document.elementFromPoint(300, y + 4)?.closest('.wk-dayband')
+            ?.textContent ?? null""",
+        top + axis,
+    )
+    assert label == "Tue. Dec. 22"
+    assert box.evaluate("el => el.scrollTop") > 0

@@ -2652,6 +2652,63 @@ def test_scheduled_ships_current_and_past_weeks_not_later_ones(
     assert payload["_counts"]["scheduled_network_unmapped"] == 1
 
 
+def _with_bowls() -> list[CfbdGame]:
+    """Weeks 4 to 6, then two FBS bowls (Tue Dec 15, Sat Jan 2) and an FCS playoff game."""
+    post: dict[str, object] = {"season_type": "postseason"}
+    return [
+        *_weeks_four_to_six(),
+        _cfbd_game(201, 1, _et_utc(12, 15, 17), **post),
+        _cfbd_game(202, 1, datetime(2027, 1, 2, 12, tzinfo=ZoneInfo("America/New_York")), **post),
+        _cfbd_game(
+            203,
+            1,
+            _et_utc(12, 19, 12),
+            home_classification="fcs",
+            away_classification="fcs",
+            **post,
+        ),
+    ]
+
+
+_BOWL_ROWS: dict[int, dict[str, object]] = {
+    gid: {"season_type": "postseason", "game_type": "bowl"} for gid in (201, 202, 203)
+}
+
+
+def test_scheduled_bowls_week_ships_every_unplayed_bowl_once_the_season_ends(
+    small_tables: BuildTables, build_reference: Path
+) -> None:
+    payload = _scheduled_site(
+        small_tables,
+        _with_bowls(),
+        {},
+        build_reference,
+        _BOWL_ROWS,
+        generated_at=datetime(2026, 12, 16, 12, tzinfo=UTC),
+    )
+    weeks = payload["lookups"]["weeks"]
+    assert weeks[-1] == {"label": "B", "number": 7, "start": "2026-12-14", "end": "2027-01-03"}
+    assert payload["freshness"]["weekend"]["label"] == "B"
+    assert payload["freshness"]["weekend"]["number"] == 7
+    block = payload["telecasts_scheduled"]
+    teams = [payload["lookups"]["teams"][i]["name"] for i in block["home_team"]]
+    # Every regular-season game ships (all weeks are past), then both FBS bowls; the FCS
+    # playoff game is not FBS-involving and never ships.
+    assert teams[-2:] == ["Sched Home 201", "Sched Home 202"]
+    assert "Sched Home 203" not in teams
+    assert block["week"][-2:] == ["B", "B"]
+
+
+def test_scheduled_bowls_stay_out_while_a_numbered_week_is_current(
+    small_tables: BuildTables, build_reference: Path
+) -> None:
+    payload = _scheduled_site(small_tables, _with_bowls(), {}, build_reference, _BOWL_ROWS)
+    assert payload["freshness"]["weekend"]["label"] == "5"
+    assert [w["label"] for w in payload["lookups"]["weeks"]] == ["4", "5", "6", "B"]
+    block = payload["telecasts_scheduled"]
+    assert "B" not in block["week"]
+
+
 def test_scheduled_rivalry_meeting_is_tagged(
     small_tables: BuildTables, build_reference: Path, tmp_path: Path
 ) -> None:

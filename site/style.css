@@ -7168,6 +7168,13 @@ tr.is-matched > :first-child {
   margin-top: var(--space-sm);
 }
 
+/* The CFB Bowls week (one page for the whole postseason, user 2026-12-16) scrolls inside its
+   own box, so the sticky time axis stays at the top while the days scroll under it. */
+.wk-scroll--tall {
+  overflow: auto;
+  max-height: 70vh;
+}
+
 .wk-grid {
   position: relative;
   border-bottom: 1px solid var(--rule-strong);
@@ -7176,7 +7183,7 @@ tr.is-matched > :first-child {
 .wk-axis {
   position: sticky;
   top: 0;
-  z-index: 4;
+  z-index: 6;
   display: flex;
   height: var(--space-xl);
   box-sizing: border-box;
@@ -7187,7 +7194,7 @@ tr.is-matched > :first-child {
 .wk-corner {
   position: sticky;
   left: 0;
-  z-index: 5;
+  z-index: 7;
   flex: none;
   width: var(--wk-head-w);
   box-sizing: border-box;
@@ -7242,8 +7249,17 @@ tr.is-matched > :first-child {
   border-bottom: 1px solid var(--rule);
 }
 
-.wk-dayrows + .wk-dayband {
+.wk-daygroup + .wk-daygroup > .wk-dayband {
   border-top: 1px solid var(--rule-strong);
+}
+
+/* In the CFB Bowls box (user 2026-12-16) a day's heading sticks under the time axis while its
+   rows scroll past, so rows cut off at the top always carry their date; the next day's heading
+   pushes it away. Above the row heads and cells, below the axis. */
+.wk-scroll--tall .wk-dayband {
+  position: sticky;
+  top: var(--space-xl);
+  z-index: 4;
 }
 
 .wk-dayband-label {

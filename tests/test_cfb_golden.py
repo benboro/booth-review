@@ -105,6 +105,12 @@ games.parquet an overtimes column (all null in the synthetic vault, which has no
 games.parquet with that column dropped hashes to the old digest (b91e1e6f2b96...), and
 site-data.json with it dropped and the version set back to 2.9.0 hashes to the rivalry-icon
 digest (3ce1d142ca89...), so no figure or crew changed.
+
+Bowls week (2026-12-16): the synthetic season's FBS postseason games form a Bowls week
+(label "B", number 15) after week 14; lookups.weeks gains it, freshness.weekend moves from
+week 14 to it (the build time is past the last numbered week), and the one postseason
+telecast's week label goes from null to "B". Those are the only differences from the
+earlier digest (82bc7f9fa1a7...), so no figure or crew changed.
 """
 
 from __future__ import annotations
@@ -203,7 +209,7 @@ _GOLDEN: dict[str, str] = {
         "07ff159d34d5e0cfdd3b77f84c3ecaec0cd14c437fa015fe89333709317831c3"
     ),
     "processed/site-data.json": (
-        "82bc7f9fa1a763b4e77a7c2753339b109a189c4f4f114d039bfe27aef466190c"
+        "7957ee232357b4c4595f69b08ccbe360060232ecc63e4290e8a551339d6ed158"
     ),
     "processed/telecast_flags.parquet": (
         "2e2f334909dc09ab5ff590cadd3d4cb2158678a2d980948cd454219ab82927e2"

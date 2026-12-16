@@ -656,7 +656,9 @@ function wireRoving(grid, lanes) {
 /** The timeline: sticky axis and network column, one row per network. */
 export function buildGrid(ctx, api) {
   const { pxh, rows, laneWidth } = ctx.dayModel;
-  const scroller = el('div', 'wk-scroll');
+  // A long whole-week page (CFB Bowls) scrolls inside its own box, so the time axis stays in
+  // view at the top while the days scroll under it.
+  const scroller = el('div', ctx.model.scrollY ? 'wk-scroll wk-scroll--tall' : 'wk-scroll');
   const grid = el('div', 'wk-grid');
   grid.setAttribute('role', 'group');
   grid.setAttribute('aria-label', 'Games by network and kickoff time, all times ET');
@@ -666,15 +668,19 @@ export function buildGrid(ctx, api) {
   const body = el('div', 'wk-body');
   const lanes = [];
   if (ctx.allDays) {
-    // One group per date, in date order: a day heading, then that day's network rows.
+    // One group per date, in date order: a day heading, then that day's network rows. Each day
+    // is its own box, so in the Bowls scroll box its sticky heading stays under the axis while
+    // the day's rows pass and the next day's heading pushes it away.
     let group = null;
     for (const row of rows) {
       if (row.dayStart) {
+        const day = el('div', 'wk-daygroup');
         const band = el('div', 'wk-dayband');
         band.append(el('span', 'wk-dayband-label', row.date != null ? dayLabel(row.date) : 'Date TBA'));
         group = el('div', 'wk-dayrows');
         if (row.date != null) group.dataset.date = row.date;
-        body.append(band, group);
+        day.append(band, group);
+        body.append(day);
       }
       group.append(buildRow(row, ctx, lanes));
     }
@@ -694,6 +700,21 @@ function buildDesktopBody(ctx, api) {
   if (m.axis && m.rows.length) nodes.push(buildGrid(ctx, api));
   nodes.push(buildTbaStrip(ctx, api), buildCompactTable(ctx), buildFreshLine(ctx), buildSourceLine(ctx));
   return nodes;
+}
+
+/**
+ * Opens a whole-week box at today's games: the first day heading dated today or later sits
+ * just under the sticky axis, or the last day's once every day is past (the title game).
+ */
+function scrollToToday(scroller, ctx) {
+  const today = etParts(ctx.nowDate).date;
+  const groups = [...scroller.querySelectorAll('.wk-dayrows[data-date]')];
+  const group = groups.find((g) => g.dataset.date >= today) ?? groups[groups.length - 1];
+  const band = group?.previousElementSibling;
+  if (!band) return;
+  const axis = scroller.querySelector('.wk-axis')?.offsetHeight ?? 0;
+  const offset = band.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  scroller.scrollTop = Math.max(0, scroller.scrollTop + offset - axis);
 }
 
 // ---- Mount lifecycle (shared with the phone list) ----
@@ -728,6 +749,8 @@ export function mountWeekend(host, model, opts, buildBody, kind) {
 function mountNow(host, model, opts, buildBody, kind) {
   const previous = MOUNTED.get(host);
   const carriedFocus = previous ? previous.activeId() : (ORPHAN_FOCUS.get(host) ?? null);
+  // A remount of the Bowls page (a pick, a filter) keeps the box where the reader left it.
+  let carriedTop = host.querySelector('.wk-scroll--tall')?.scrollTop ?? null;
   ORPHAN_FOCUS.delete(host);
   previous?.destroy();
 
@@ -770,6 +793,9 @@ function mountNow(host, model, opts, buildBody, kind) {
     // A rebuild of the same day keeps the grid's and the day tabs' sideways scroll (WR-02).
     const keepGrid = ctx.day === shownDay ? (host.querySelector('.wk-scroll')?.scrollLeft ?? 0) : 0;
     const keepTabs = host.querySelector('.wk-days')?.scrollLeft ?? 0;
+    // The Bowls box keeps its up-and-down place across every rebuild (clock, width, theme).
+    const keepTop = host.querySelector('.wk-scroll--tall')?.scrollTop ?? carriedTop;
+    carriedTop = null;
     const root = el('div', `wk-root wk-root--${kind}`);
     root.dataset.sport = model.sport;
     root.append(buildControls(ctx, api));
@@ -793,6 +819,10 @@ function mountNow(host, model, opts, buildBody, kind) {
     host.replaceChildren(root);
     const scroller = host.querySelector('.wk-scroll');
     if (scroller && keepGrid) scroller.scrollLeft = keepGrid;
+    if (scroller?.classList.contains('wk-scroll--tall')) {
+      if (keepTop != null) scroller.scrollTop = keepTop;
+      else scrollToToday(scroller, ctx);
+    }
     const tabs = host.querySelector('.wk-days');
     if (tabs && keepTabs) tabs.scrollLeft = keepTabs;
     shownDay = ctx.day;
