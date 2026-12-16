@@ -668,15 +668,19 @@ export function buildGrid(ctx, api) {
   const body = el('div', 'wk-body');
   const lanes = [];
   if (ctx.allDays) {
-    // One group per date, in date order: a day heading, then that day's network rows.
+    // One group per date, in date order: a day heading, then that day's network rows. Each day
+    // is its own box, so in the Bowls scroll box its sticky heading stays under the axis while
+    // the day's rows pass and the next day's heading pushes it away.
     let group = null;
     for (const row of rows) {
       if (row.dayStart) {
+        const day = el('div', 'wk-daygroup');
         const band = el('div', 'wk-dayband');
         band.append(el('span', 'wk-dayband-label', row.date != null ? dayLabel(row.date) : 'Date TBA'));
         group = el('div', 'wk-dayrows');
         if (row.date != null) group.dataset.date = row.date;
-        body.append(band, group);
+        day.append(band, group);
+        body.append(day);
       }
       group.append(buildRow(row, ctx, lanes));
     }

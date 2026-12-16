@@ -905,3 +905,35 @@ def test_phone_bowls_week_is_one_list_with_dated_groups(wk_phone: Callable[..., 
     )
     assert dates == ["2026-12-19", "2026-12-26"]
     assert page.locator("#weekend-panel .wk-item").count() == 2
+
+
+def test_bowls_day_heading_sticks_under_the_axis_while_its_rows_scroll(
+    wk: Callable[..., Page],
+) -> None:
+    page = wk(now=BOWL_MORNING, tweak=_bowls(_BOWL_DATES))
+    box = page.locator(".wk-scroll--tall")
+    # Scroll so a day's heading has passed the axis but most of its one row still shows (any
+    # further and the next heading starts pushing it up).
+    top = page.evaluate(
+        """() => {
+            const box = document.querySelector('.wk-scroll--tall');
+            const rows = box.querySelector('.wk-dayrows[data-date="2026-12-22"]');
+            box.scrollTop = 0;
+            const y = rows.getBoundingClientRect().top - box.getBoundingClientRect().top;
+            box.scrollTop = y - 32 + 6;
+            return box.getBoundingClientRect().top;
+        }"""
+    )
+    axis = page.locator(".wk-axis").evaluate("el => el.offsetHeight")
+    band = page.locator(".wk-dayrows[data-date='2026-12-22']").evaluate(
+        "el => el.previousElementSibling.getBoundingClientRect().top"
+    )
+    assert abs(band - (top + axis)) < 2
+    # The heading paints over its rows, not under them.
+    label = page.evaluate(
+        """(y) => document.elementFromPoint(300, y + 4)?.closest('.wk-dayband')
+            ?.textContent ?? null""",
+        top + axis,
+    )
+    assert label == "Tue. Dec. 22"
+    assert box.evaluate("el => el.scrollTop") > 0

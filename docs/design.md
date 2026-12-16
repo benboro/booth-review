@@ -313,7 +313,10 @@ records only where the site settles or applies them.
   8:15 pm"). An old `day=` link is dropped. CFB keeps its day tabs. The CFB Bowls week is the
   exception (user 2026-12-16): every bowl and playoff game on one page in the NFL's layout,
   a day heading per date and no day tabs, with the timeline in its own box capped at 70vh
-  so the sticky time axis stays in view while the days scroll under it.
+  so the sticky time axis stays in view while the days scroll under it. Each day's heading
+  sticks just under the axis while its rows pass (the next day's pushes it away), so rows cut
+  off at the top always carry their date. The box opens at today's games, or the last day once
+  every bowl is played, and keeps its place across rebuilds.
 - A CFB day tab always shows a count: the day's games with no pick, its matches under a pick
   (Phase 24 sign-off). The count box keeps a min-width of one ch per character of the day's
   full count, so a pick's count never widens the tab or moves the next one. The legend chip row
