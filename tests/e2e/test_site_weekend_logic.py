@@ -102,8 +102,8 @@ def test_grid_rows_constant(weekend_page: Page) -> None:
     out = _run(weekend_page, "return [W.WEEKEND_GRID_ROWS, W.BLOCK_MINUTES];")
     assert out[0] == [
         "abc", "cbs", "fox", "nbc", "espn", "espn2", "espnews", "espnu", "sec-network",
-        "acc-network", "big-ten-network", "fs1", "cbs-sports-network", "tnt",
-        "usa-network", "cw",
+        "acc-network", "big-ten-network", "fs1", "cbs-sports-network", "tnt", "tbs",
+        "trutv", "usa-network", "cw",
     ]  # fmt: skip
     assert out[1] == {"cfb": 210, "nfl": 195}
 

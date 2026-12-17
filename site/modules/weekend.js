@@ -41,10 +41,15 @@ import {
  * @property {boolean} past - the game is in a past week.
  */
 
-/** CFB grid rows (D-03, D-10), repo network ids. Everything else is streaming or compact. */
+/**
+ * CFB grid rows (D-03, D-10), repo network ids. Everything else is streaming or compact. TBS and
+ * truTV are rows because a TNT / TBS / truTV CFP simulcast can resolve to either (user
+ * 2026-12-17: every CFP game is on the timeline).
+ */
 export const WEEKEND_GRID_ROWS = Object.freeze([
   'abc', 'cbs', 'fox', 'nbc', 'espn', 'espn2', 'espnews', 'espnu', 'sec-network',
-  'acc-network', 'big-ten-network', 'fs1', 'cbs-sports-network', 'tnt', 'usa-network', 'cw',
+  'acc-network', 'big-ten-network', 'fs1', 'cbs-sports-network', 'tnt', 'tbs', 'trutv',
+  'usa-network', 'cw',
 ]);
 
 /**
