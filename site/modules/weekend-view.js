@@ -167,7 +167,7 @@ export function rivalryMark(name) {
  * cell's bronze frame; in a phone row it sits in flow under the booth line. Decorative: the
  * item's accessible name already says the bowl, and the tag's title names it in full on hover.
  * Text enters only via textContent.
- * @param {{name: string, full: string}} event
+ * @param {{name: string, full: string}} event - a named bowl (`name` set)
  * @returns {HTMLSpanElement}
  */
 export function eventTag(event) {
@@ -261,10 +261,10 @@ export function buildCell(game, ctx, { tail = null, withDay = false } = {}) {
     btn.append(playoffMark(game.playoff, onDark));
   }
   // A game at a bowl (CFP or not): a bronze frame over any gold lead frame, and its name tag on
-  // the bottom edge (the frame is the cell's ::after; style.css).
+  // the bottom edge once the bowl has a name (the frame is the cell's ::after; style.css).
   if (game.event) {
     btn.classList.add('wk-cell--event');
-    btn.append(eventTag(game.event));
+    if (game.event.name) btn.append(eventTag(game.event));
   }
 
   if (game.networkId == null) {

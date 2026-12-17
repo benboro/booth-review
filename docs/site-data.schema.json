@@ -630,6 +630,20 @@
           "title": "Away Team",
           "type": "array"
         },
+        "bowl": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Bowl",
+          "type": "array"
+        },
         "crew": {
           "items": {
             "items": {
@@ -673,6 +687,18 @@
             "type": "string"
           },
           "title": "Date",
+          "type": "array"
+        },
+        "game_type": {
+          "items": {
+            "enum": [
+              "regular",
+              "bowl",
+              "playoff"
+            ],
+            "type": "string"
+          },
+          "title": "Game Type",
           "type": "array"
         },
         "home_conference": {
@@ -769,6 +795,26 @@
           "title": "Place",
           "type": "array"
         },
+        "playoff_round": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "first_round",
+                  "quarterfinal",
+                  "semifinal",
+                  "championship"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Playoff Round",
+          "type": "array"
+        },
         "rivalry": {
           "items": {
             "anyOf": [
@@ -837,7 +883,10 @@
         "away_conference",
         "place",
         "week",
-        "rivalry"
+        "rivalry",
+        "game_type",
+        "playoff_round",
+        "bowl"
       ],
       "title": "ScheduledColumns",
       "type": "object"
@@ -1947,7 +1996,7 @@
       "type": "object"
     }
   },
-  "$id": "booth-review/site-data/2.10.0",
+  "$id": "booth-review/site-data/2.11.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -1969,7 +2018,7 @@
       "$ref": "#/$defs/Lookups"
     },
     "schema_version": {
-      "const": "2.10.0",
+      "const": "2.11.0",
       "title": "Schema Version",
       "type": "string"
     },

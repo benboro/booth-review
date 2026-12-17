@@ -7082,6 +7082,10 @@ tr.is-matched > :first-child {
 
 .wk-root {
   --wk-cell-h: 44px;
+  /* A cell of a game at a bowl and its name tag's hang below it: weekend.js EVENT_CELL_EXTRA
+     (44 + 4) and EVENT_TAG_HANG, held equal by a render test. */
+  --wk-event-cell-h: 48px;
+  --wk-event-hang: 8px;
   --wk-head-w: 96px;
   min-width: 0;
 }
@@ -7433,9 +7437,10 @@ tr.is-matched > :first-child {
    page keyline inside it (bronze and the dark theme's gold sit at 1.7:1), drawn as ::after so
    it holds over the gold lead frame, the hover line and the fill. The cell is 4px taller and
    keeps 8px under the booth line, where the name tag straddles the bottom edge, half inside
-   the cell and half in the 8px the event sub-row pitch leaves below it (weekend.js). */
+   the cell and half in the 8px the event sub-row pitch leaves below it (weekend.js). An
+   unnamed bowl keeps the frame and the height with no tag. */
 .wk-cell--event {
-  --wk-cell-h: 48px;
+  --wk-cell-h: var(--wk-event-cell-h);
   padding-bottom: var(--space-sm);
   overflow: visible;
 }
@@ -7461,7 +7466,7 @@ tr.is-matched > :first-child {
 }
 
 .wk-underlay--event {
-  height: 48px;
+  height: var(--wk-event-cell-h);
 }
 
 /* The name tag: a rounded bronze tag centred on the bottom edge, in the cell's caption face at
@@ -7487,7 +7492,7 @@ tr.is-matched > :first-child {
   position: absolute;
   z-index: 1;
   left: 50%;
-  bottom: -8px;
+  bottom: calc(-1 * var(--wk-event-hang));
   max-width: calc(100% - 2 * var(--space-sm));
   transform: translateX(-50%);
 }
@@ -7509,7 +7514,7 @@ tr.is-matched > :first-child {
 
 /* The Time TBA strip's cells sit in a grid: an event cell keeps room for its hanging tag. */
 .wk-tba-body .wk-cell--event {
-  margin-bottom: 8px;
+  margin-bottom: var(--wk-event-hang);
 }
 
 /* A phone row: the tag sits in flow under the booth line, at its own width. */

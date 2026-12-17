@@ -111,6 +111,11 @@ Bowls week (2026-12-16): the synthetic season's FBS postseason games form a Bowl
 week 14 to it (the build time is past the last numbered week), and the one postseason
 telecast's week label goes from null to "B". Those are the only differences from the
 earlier digest (82bc7f9fa1a7...), so no figure or crew changed.
+
+Bowl name tags (2026-12-17): contract 2.11.0 adds telecasts_scheduled game_type, playoff_round
+and bowl (regular, null and null on every synthetic scheduled row); site-data.json with those
+columns dropped and the version set back to 2.10.0 hashes to the Bowls-week digest
+(7957ee232357...), so no figure or crew changed.
 """
 
 from __future__ import annotations
@@ -209,7 +214,7 @@ _GOLDEN: dict[str, str] = {
         "07ff159d34d5e0cfdd3b77f84c3ecaec0cd14c437fa015fe89333709317831c3"
     ),
     "processed/site-data.json": (
-        "7957ee232357b4c4595f69b08ccbe360060232ecc63e4290e8a551339d6ed158"
+        "3dfd15a07afe7b2e9dd308a3a91f13fa48709fa5ff70b75470222d91d5e48cb5"
     ),
     "processed/telecast_flags.parquet": (
         "2e2f334909dc09ab5ff590cadd3d4cb2158678a2d980948cd454219ab82927e2"

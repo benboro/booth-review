@@ -600,8 +600,9 @@ def test_nfl_neutral_follows_one_rule_for_played_and_upcoming(
 
 
 def test_weekend_event_is_the_bowl_and_playoff_is_the_cfp_round(lead_page: Page) -> None:
-    """Only a game at a named bowl gets an event (the frame and tag), CFP or not; every CFP game
-    gets its round (the CFP mark), at a bowl or not; a regular game or an unnamed bowl none."""
+    """A game at a bowl gets an event (the frame), CFP or not, with the tag's name once the bowl
+    has one; every CFP game gets its round (the CFP mark), at a bowl or not; a CFP game away
+    from a bowl and a regular game get no event."""
     out = lead_page.evaluate(
         _js(
             "const obj = (type, round, bowl) => ({t: {game_type: [type], playoff_round: [round],"
@@ -613,6 +614,7 @@ def test_weekend_event_is_the_bowl_and_playoff_is_the_cfp_round(lead_page: Page)
             " both(obj('playoff', 'first_round', null)),"
             " both(obj('regular', null, null)),"
             " both(obj('bowl', null, null)),"
+            " both(obj('playoff', 'semifinal', null)),"
             "];"
         )
     )
@@ -621,5 +623,6 @@ def test_weekend_event_is_the_bowl_and_playoff_is_the_cfp_round(lead_page: Page)
         [{"name": "Harbor Bowl", "full": "Harbor Bowl, CFP quarterfinal"}, "CFP quarterfinal"],
         [None, "CFP first round"],
         [None, None],
-        [None, None],
+        [{"name": None, "full": "Bowl game"}, None],
+        [{"name": None, "full": "CFP semifinal"}, "CFP semifinal"],
     ]

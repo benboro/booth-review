@@ -301,8 +301,12 @@ records only where the site settles or applies them.
   it still shows. A rounded bronze name tag (12px semibold, `--game-bowl-ink` text: white light,
   page colour dark) with the bowl's core name straddles the bottom edge. Those cells are 48px
   with 8px under the booth line, and a day with one spaces sub-rows 57px apart so the tag's 8px
-  hang never touches the row below. On a phone the tag sits in flow under the booth line. A bowl
-  with no `bowls.csv` name gets neither frame nor tag. Hover turns the frame ink.
+  hang never touches the row below (`--wk-event-cell-h` and `--wk-event-hang`, held equal to
+  `weekend.js`'s constants by a render test). A game at a bowl with no `bowls.csv` name yet keeps
+  the frame and height with no tag, so a CFP game at a bowl never looks like one away from a
+  bowl. On a phone the tag sits in flow under the booth line, with no frame (the 4px family edge
+  frames the row). Hover turns the frame ink. Scheduled postseason games (no telecast row yet)
+  carry their type, round and bowl from contract 2.11.0, so they get the same marks.
 - Every CFP game on This weekend (user 2026-12-16), at a bowl or not, carries the official CFP
   football mark (the title-game emblem file, `title-mark.js#cfpMark`) in the corner slot the
   rivalry swords use: on the matchup line, or under the ranked badge on the booth line. A CFP

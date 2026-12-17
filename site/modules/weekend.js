@@ -77,9 +77,11 @@ const CFB_PREMIUM_ROWS = Object.freeze(['fox', 'abc', 'espn', 'nbc', 'cbs']);
 /** A cell plus a 1px gap, the same as the rule between network rows (user 2026-11-14). */
 const SUB_ROW_PITCH = 45;
 const CELL_HEIGHT = 44;
-/** A bowl or CFP cell is 4px taller (its booth line clears the name tag), and its name tag
- *  hangs 8px below it, so a day with one spaces every sub-row 12px further apart (user
- *  2026-12-16 mockup: the tag straddles the cell's bottom edge). */
+/** A cell of a game at a bowl is 4px taller (its booth line clears the name tag), and its name
+ *  tag hangs 8px below it, so a day with one spaces every sub-row 12px further apart (user
+ *  2026-12-16 mockup: the tag straddles the cell's bottom edge). style.css reads the same two
+ *  sizes from `--wk-event-cell-h` (44 + 4) and `--wk-event-hang` on `.wk-root`; a render test
+ *  holds them equal. A CFP game away from a bowl has a plain 44px cell. */
 export const EVENT_CELL_EXTRA = 4;
 export const EVENT_TAG_HANG = 8;
 const EVENT_SUB_ROW_PITCH = SUB_ROW_PITCH + EVENT_CELL_EXTRA + EVENT_TAG_HANG;
@@ -366,7 +368,7 @@ export function buildDayModel(games, { sport, day, width }) {
       byRow.get(key).push(g);
     }
   }
-  // A day with a bowl or CFP game on the grid spaces every sub-row for the hanging name tags.
+  // A day with a game at a bowl on the grid spaces every sub-row for the hanging name tags.
   const subRowPitch = [...byRow.values()].some((gs) => gs.some((g) => g.event))
     ? EVENT_SUB_ROW_PITCH : SUB_ROW_PITCH;
   const kickoffs = [...byRow.values()].flat().map((g) => g.kickoffMin);

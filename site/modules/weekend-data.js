@@ -111,8 +111,10 @@ export function scheduledFacade(data) {
     crew_source_url: raw.crew_source_url ?? nulls(),
     crew_source_label: raw.crew_source_label ?? nulls(),
     s506_url: nulls(),
-    playoff_round: nulls(),
-    bowl: nulls(),
+    // 2.11.0: a scheduled postseason game carries its CFP round and bowl (the bowl tag and CFP
+    // mark); an older payload without the columns reads as regular season.
+    playoff_round: raw.playoff_round ?? nulls(),
+    bowl: raw.bowl ?? nulls(),
     // 2.9.0: a scheduled rivalry meeting carries its rivalry (the This weekend rivalry icon);
     // an older payload without the column reads as no rivalry.
     rivalry: raw.rivalry ?? nulls(),
@@ -120,7 +122,7 @@ export function scheduledFacade(data) {
     // kickoff reads "viewership not posted yet" (18-13 F3).
     cause: new Array(n).fill('pending'),
     booth,
-    game_type: new Array(n).fill('regular'),
+    game_type: raw.game_type ?? new Array(n).fill('regular'),
     crew: raw.crew ?? Array.from({ length: n }, () => []),
     flags: Array.from({ length: n }, () => []),
     rr_urls: Array.from({ length: n }, () => []),
@@ -161,21 +163,24 @@ function conferenceName(obj, idx) {
 
 /**
  * The bowl a postseason game is played at, for its This weekend bronze frame and name tag (user
- * 2026-12-16): the bowl's core name (never the sponsor), with `full` adding the round for a CFP
- * game at a bowl ("Cotton Bowl, CFP quarterfinal") for the tooltip and the accessible name.
- * Null for a regular-season game, a CFP game away from a bowl (it gets only the CFP mark), and a
- * bowl whose name is not in `lookups.bowls` yet. The scheduled facade ships every row as
- * regular season, so only telecast rows carry one.
+ * 2026-12-16): any bowl game, or a CFP game in a round played at a bowl. `name` is the bowl's
+ * core name (never the sponsor), or null while `bowls.csv` has no name for it: the frame still
+ * shows, so a CFP game at a bowl never takes the look of one away from a bowl, and only the tag
+ * waits for the name (adversarial review 2026-12-17). `full` is the tooltip and accessible name:
+ * "Cotton Bowl, CFP quarterfinal", "Cotton Bowl", or without a name the round or "Bowl game".
+ * Null for a regular-season game and a CFP game away from a bowl (it gets only the CFP mark).
  * @param {object} obj - `data` or the scheduled facade.
  * @param {number} i
- * @returns {{name: string, full: string}|null}
+ * @returns {{name: string|null, full: string}|null}
  */
 export function weekendEvent(obj, i) {
   const info = gameTypeInfo(obj, i);
   if (info == null) return null;
+  const cfp = info.kind === 'playoff';
+  if (cfp && !info.atBowl) return null;
   const core = obj.lookups.bowls?.[obj.t.bowl?.[i]]?.core ?? null;
-  if (core == null) return null;
-  return { name: core, full: info.kind === 'playoff' ? `${core}, ${info.label}` : core };
+  if (core == null) return { name: null, full: cfp ? info.label : 'Bowl game' };
+  return { name: core, full: cfp ? `${core}, ${info.label}` : core };
 }
 
 /**

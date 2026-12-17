@@ -1794,7 +1794,7 @@ def test_backup_crew_ships_espn_press_room_credit_and_main_crew(build_reference:
     )
     payload = _site(tables, build_reference)
 
-    assert payload["schema_version"] == "2.10.0"
+    assert payload["schema_version"] == "2.11.0"
     columns = payload["telecasts"]
     assert columns["crew_source_label"] == [None, "ESPN Press Room"]
     assert columns["crew_source_url"] == [None, release]
@@ -2707,6 +2707,55 @@ def test_scheduled_bowls_stay_out_while_a_numbered_week_is_current(
     assert [w["label"] for w in payload["lookups"]["weeks"]] == ["4", "5", "6", "B"]
     block = payload["telecasts_scheduled"]
     assert "B" not in block["week"]
+
+
+def test_scheduled_postseason_games_carry_type_round_and_bowl(
+    small_tables: BuildTables, build_reference: Path, tmp_path: Path
+) -> None:
+    """2.11.0: a scheduled bowl ships its game type and bowl (a franchise only it names still
+    lands in the lookups), a scheduled CFP game at a bowl its round and bowl, and a postseason
+    game with no bowls.csv row a null bowl rather than a build failure."""
+    import shutil
+
+    reference = tmp_path / "reference"
+    shutil.copytree(build_reference, reference)
+    with (reference / "bowls.csv").open("a", encoding="utf-8") as handle:
+        handle.write("201,Acme Gulfport Bowl,Gulfport Bowl,true,gulfport-bowl\n")
+        handle.write("202,Lakeside Bowl Classic,Lakeside Bowl,true,lakeside-bowl\n")
+    games = [*_with_bowls()]
+    games.append(
+        _cfbd_game(204, 1, _et_utc(12, 19, 20), season_type="postseason"),
+    )
+    rows: dict[int, dict[str, object]] = {
+        **_BOWL_ROWS,
+        202: {"season_type": "postseason", "game_type": "playoff", "playoff_round": "quarterfinal"},
+        204: {"season_type": "postseason", "game_type": "bowl"},
+    }
+    payload = _scheduled_site(
+        small_tables,
+        games,
+        {},
+        reference,
+        rows,
+        generated_at=datetime(2026, 12, 16, 12, tzinfo=UTC),
+    )
+    block = payload["telecasts_scheduled"]
+    lookups = payload["lookups"]
+    homes = [lookups["teams"][i]["name"] for i in block["home_team"]]
+    at = {home: k for k, home in enumerate(homes)}
+    bowl, cfp, unnamed = at["Sched Home 201"], at["Sched Home 202"], at["Sched Home 204"]
+    assert block["game_type"][bowl] == "bowl"
+    assert block["playoff_round"][bowl] is None
+    assert lookups["bowls"][block["bowl"][bowl]]["core"] == "Gulfport Bowl"
+    assert block["game_type"][cfp] == "playoff"
+    assert block["playoff_round"][cfp] == "quarterfinal"
+    assert lookups["bowls"][block["bowl"][cfp]]["core"] == "Lakeside Bowl"
+    assert block["game_type"][unnamed] == "bowl"
+    assert block["bowl"][unnamed] is None
+    assert {"gulfport-bowl", "lakeside-bowl"} <= {f["slug"] for f in lookups["bowl_franchises"]}
+    regular = [k for k, t in enumerate(block["game_type"]) if t == "regular"]
+    assert regular
+    assert all(block["bowl"][k] is None and block["playoff_round"][k] is None for k in regular)
 
 
 def test_scheduled_rivalry_meeting_is_tagged(

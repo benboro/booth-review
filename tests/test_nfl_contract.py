@@ -47,7 +47,9 @@ REPO = Path(__file__).resolve().parent.parent
 # telecasts_scheduled.rivalry.
 # Re-pinned for the Crews score column (2026-11-11): contract 2.10.0 adds telecasts[_unrated]
 # overtimes.
-CFB_SCHEMA_SHA256 = "129610bae35b8cbe0127f4687993347883ef7a0dbeaf49f26081555f56ad899b"
+# Re-pinned for the bowl name tags (2026-12-17): contract 2.11.0 adds telecasts_scheduled
+# game_type, playoff_round and bowl.
+CFB_SCHEMA_SHA256 = "8d390e93c9f7e21b7b6def31bb43402f1c2b4208081496cb45303d78d8eb6c76"
 
 INVENTED_STRINGS = ("Northfield Lanterns", "Harbor City", "Ada Quill", "example.com")
 
@@ -691,7 +693,7 @@ def test_schema_version_pinned() -> None:
 
 
 def test_cfb_contract_unchanged() -> None:
-    assert cfb_models.SCHEMA_VERSION == "2.10.0"
+    assert cfb_models.SCHEMA_VERSION == "2.11.0"
     digest = hashlib.sha256((REPO / "docs" / "site-data.schema.json").read_bytes()).hexdigest()
     assert digest == CFB_SCHEMA_SHA256
 

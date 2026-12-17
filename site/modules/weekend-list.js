@@ -81,11 +81,9 @@ function item(game, ctx, { showTime = false } = {}) {
     (isRankedMatchup(game) ? l2 : mu).append(playoffMark(game.playoff, ctx.theme === 'dark'));
   }
   text.append(mu, l2);
-  // A bowl game's name tag (CFP or not), in flow under the booth line (the grid's straddles the edge).
-  if (game.event) {
-    btn.classList.add('wk-item--event');
-    text.append(eventTag(game.event));
-  }
+  // A named bowl's tag (CFP or not), in flow under the booth line (the grid's straddles the
+  // edge). The phone row has no bronze frame: its 4px family edge already frames it.
+  if (game.event?.name) text.append(eventTag(game.event));
   btn.append(mark, text);
   btn.addEventListener('click', () => ctx.open(game, btn));
   applyPick(btn, game, ctx, ctx.rowFaded([game]));
