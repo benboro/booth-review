@@ -307,6 +307,54 @@ def test_scheduled_press_room_booth_shows_as_a_known_crew(
     assert any("ESPN Press Room" in label and href == url for label, href in out["link"])
 
 
+def test_tbd_cfp_slot_reads_tbd_and_matches_no_school_pick(
+    guarded_page: Page,
+    fixture_raw: dict[str, Any],
+    open_app: Callable[[Page, str], None],
+) -> None:
+    # 2.12.0: a CFP game announced before its teams are set ships null sides; the facade reads
+    # each as team and conference "TBD", and no School pick ever matches it.
+    raw = copy.deepcopy(fixture_raw)
+    sched = raw["telecasts_scheduled"]
+    sched["away_team"][0] = None
+    sched["game_type"][0] = "playoff"
+    sched["playoff_round"][0] = "championship"
+    sched["rivalry"][0] = None
+    guarded_page.route("**/site-data.json*", lambda route: route.fulfill(json=raw))
+    open_app(guarded_page, "")
+    out = guarded_page.evaluate(
+        _js(
+            """const P = await import('./modules/panel.js');
+            const games = W.cfbWeekendGames(data, '5').filter((g) => g.block === 'scheduled');
+            const g0 = games.find((g) => g.index === 0);
+            const state = S.defaultState(data);
+            const home = data.lookups.teams[raw.telecasts_scheduled.home_team[0]].name;
+            P.openScheduledPanel(0, { data, state });
+            const title = document.getElementById('panel-title').textContent;
+            const body = document.getElementById('panel-body').textContent;
+            document.getElementById('detail-panel').close();
+            const homeSlug = data.teamSlugs[raw.telecasts_scheduled.home_team[0]];
+            const picked = { ...state, school: [homeSlug] };
+            const otherSlug = data.teamSlugs.find((slug) => slug !== homeSlug);
+            const other = { ...state, school: [otherSlug] };
+            return {
+              away: g0.away, home: g0.home, homeName: home, playoff: g0.playoff,
+              awayConf: g0.awayConference, title, body,
+              passHome: W.cfbWeekendPasses(data, picked, g0),
+              passOther: W.cfbWeekendPasses(data, other, g0),
+            };"""
+        )
+    )
+    assert out["away"] == "TBD"
+    assert out["home"] == out["homeName"]
+    assert out["playoff"] == "CFP championship"
+    assert out["awayConf"] == "TBD"
+    assert out["title"].startswith("TBD ")
+    assert "Not recorded" not in out["body"]
+    assert out["passHome"] is True
+    assert out["passOther"] is False
+
+
 def test_scheduled_panel_never_borrows_a_played_games_selection(
     guarded_page: Page,
     fixture_raw: dict[str, Any],

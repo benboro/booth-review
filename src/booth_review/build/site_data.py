@@ -21,7 +21,7 @@ Phase 5 deploys it to the public site.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -29,7 +29,9 @@ import polars as pl
 from pydantic import ValidationError
 
 from booth_review.build.bowls import load_bowls
+from booth_review.build.cfp_slots import CfpSlot, load_cfp_slots, open_slots
 from booth_review.build.conf_logos import missing_conference_logos
+from booth_review.build.crew_backup import ScheduledCrew
 from booth_review.build.named_games import (
     build_franchises,
     check_game_slugs,
@@ -45,7 +47,7 @@ from booth_review.build.shipped import (
     select_plotted_shipped,
     select_unrated_shipped,
 )
-from booth_review.build.weekend import ScheduleInputs, current_label
+from booth_review.build.weekend import BOWLS_LABEL, ScheduleInputs, current_label
 from booth_review.config import DataPaths
 from booth_review.contract.models import (
     SCHEMA_VERSION,
@@ -53,7 +55,7 @@ from booth_review.contract.models import (
     SiteData,
     validate_site_data,
 )
-from booth_review.errors import BowlCrosswalkError, VaultStateError
+from booth_review.errors import BowlCrosswalkError, ReferenceTableError, VaultStateError
 from booth_review.flags.era import load_eras
 from booth_review.flags.events import load_event_flags
 from booth_review.resolve.headline import is_usable_value
@@ -182,17 +184,112 @@ def _scheduled_game_rows(
         network, outlets = schedule.networks.get(int(game["game_id"]), (None, []))
         kickoff = game["kickoff_et"] or schedule.kickoffs.get(int(game["game_id"]))
         rows.append({**game, "kickoff_et": kickoff, "network_id": network, "outlets": outlets})
-    rows.sort(
-        key=lambda r: (
-            r["date_et"],
-            r["kickoff_et"] is None,
-            r["kickoff_et"] or "",
-            r["home_team"],
-            r["away_team"],
-            r["game_id"],
-        )
-    )
+    rows.sort(key=_scheduled_sort_key)
     return rows
+
+
+def _cfp_slot_rows(
+    tables: BuildTables,
+    label: str | None,
+    slots: list[CfpSlot],
+) -> tuple[list[dict[str, Any]], dict[int, ScheduledCrew], int]:
+    """Scheduled rows for the announced CFP games CFBD does not list yet (cfp_slots.py).
+
+    Each open slot becomes a games.parquet-shaped row with a synthetic negative game id,
+    its round and venue, and a null side for each team not yet placed (TBD on the site).
+    A side already placed takes its conference from its CFBD games this season. Shipped
+    only once the current weekend is the Bowls week, like every postseason game. Also
+    returns each slot's booth (main feed, credited to its page) and how many slot booths
+    were dropped because a person id is not in people.parquet.
+    """
+    schedule = tables.schedule
+    numbers = _week_numbers(schedule)
+    if (
+        label is None
+        or label not in numbers
+        or BOWLS_LABEL not in numbers
+        or numbers[BOWLS_LABEL] > numbers[label]
+    ):
+        return [], {}, 0
+    season_games = tables.games.filter(pl.col("season") == schedule.season)
+    side_info: dict[str, tuple[str | None, str | None]] = {}
+    for game in season_games.sort("date_et").iter_rows(named=True):
+        for side in ("home", "away"):
+            side_info[str(game[f"{side}_team"])] = (
+                game[f"{side}_conference"],
+                game[f"{side}_classification"],
+            )
+    known_people = set(tables.people["person_id"].to_list())
+    rows: list[dict[str, Any]] = []
+    crews: dict[int, ScheduledCrew] = {}
+    dropped_crews = 0
+    for game_id, slot in open_slots(slots, schedule.season, season_games.iter_rows(named=True)):
+        row: dict[str, Any] = {
+            "game_id": game_id,
+            "season": slot.season,
+            "season_type": "postseason",
+            "date_et": slot.date_et,
+            "kickoff_et": slot.kickoff_et,
+            "neutral_site": True,
+            "venue_id": slot.venue_id,
+            "home_rank": None,
+            "away_rank": None,
+            "game_type": "playoff",
+            "playoff_round": slot.playoff_round,
+            "network_id": slot.network_id,
+            "outlets": list(slot.outlets),
+            "week_label": BOWLS_LABEL,
+            "cfp_slot": slot,
+        }
+        for side in ("home", "away"):
+            team = getattr(slot, f"{side}_team")
+            conference, classification = side_info.get(team, (None, None)) if team else (None, None)
+            row[f"{side}_team"] = team
+            row[f"{side}_conference"] = conference
+            row[f"{side}_classification"] = classification
+        rows.append(row)
+        if slot.pbp_person_id is None or slot.analyst_person_id is None:
+            continue
+        if slot.pbp_person_id not in known_people or slot.analyst_person_id not in known_people:
+            dropped_crews += 1
+            continue
+        crews[game_id] = ScheduledCrew(
+            ((slot.pbp_person_id, "pbp"), (slot.analyst_person_id, "analyst")),
+            slot.crew_source_url or "",
+            slot.crew_source_label or "",
+        )
+    return rows, crews, dropped_crews
+
+
+def _weeks_with_slots(
+    schedule: ScheduleInputs, slot_rows: list[dict[str, Any]]
+) -> list[dict[str, object]]:
+    """lookups.weeks, with the Bowls week running to the Sunday after its last CFP slot.
+
+    CFBD's postseason games set the Bowls week's span (weekend.week_refs); a slot CFBD
+    does not list yet (the title game, weeks after the last bowl) extends it so the week
+    still holds every game it ships.
+    """
+    weeks = [dict(week) for week in schedule.weeks]
+    if not slot_rows:
+        return weeks
+    last = max(row["date_et"] for row in slot_rows)
+    sunday = (last + timedelta(days=6 - last.weekday())).isoformat()
+    for week in weeks:
+        if week["label"] == BOWLS_LABEL and str(week["end"]) < sunday:
+            week["end"] = sunday
+    return weeks
+
+
+def _scheduled_sort_key(r: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        r["date_et"],
+        r["kickoff_et"] is None,
+        r["kickoff_et"] or "",
+        r["home_team"] or "",
+        r["away_team"] or "",
+        r["game_id"],
+    )
 
 
 def _build_freshness(tables: BuildTables, label: str | None = None) -> dict[str, object]:
@@ -327,6 +424,18 @@ def build_site_data(
     )
     shipped_rows = rated_rows + unrated_rows
     scheduled_rows = _scheduled_game_rows(tables, weekend_label, shipped_rows)
+    # 2.12.0: announced CFP games CFBD does not list yet ship with TBD sides (cfp_slots.csv).
+    # A malformed table fails a hand-run (strict) build; the scheduled job (lenient) counts it
+    # and ships no slot, so the table can never stop the job.
+    try:
+        cfp_slots = load_cfp_slots(reference_directory)
+        cfp_slots_invalid = 0
+    except ReferenceTableError:
+        if bowl_crosswalk == "strict":
+            raise
+        cfp_slots, cfp_slots_invalid = [], 1
+    slot_rows, slot_crews, slot_crews_dropped = _cfp_slot_rows(tables, weekend_label, cfp_slots)
+    scheduled_rows = sorted([*scheduled_rows, *slot_rows], key=_scheduled_sort_key)
     unusable = sum(1 for row in rated_rows if not is_usable_value(row["headline_value"]))
     if unusable:
         # Backstop for the plotted rule (CR-02): fail with a clean,
@@ -349,6 +458,11 @@ def build_site_data(
             f"telecasts: {missing_fbs_conference} shipped row(s) with an FBS side but no conference"
         )
     bowl_entries = load_bowls(reference_directory)
+    # A CFP slot at a bowl names its bowl in cfp_slots.csv, under its synthetic id.
+    for slot_row in slot_rows:
+        slot_entry = slot_row["cfp_slot"].bowl
+        if slot_entry.at_bowl:
+            bowl_entries[int(slot_row["game_id"])] = slot_entry
     missing_bowl = 0
     bowl_disagreements = 0
     for row in shipped_rows:
@@ -459,7 +573,7 @@ def build_site_data(
         """The game's own lookups.weeks label (18-13 F1), from its CFBD week, else None."""
         if row["season"] != schedule.season:
             return None
-        label = schedule.labels.get(int(row["game_id"]))
+        label = row.get("week_label") or schedule.labels.get(int(row["game_id"]))
         return label if label in week_label_set else None
 
     crew_by_telecast: dict[str, list[dict[str, object]]] = {}
@@ -563,10 +677,12 @@ def build_site_data(
             if is_fbs:
                 fbs_conference_seasons.setdefault(conf, set()).add(int(row["season"]))
 
-    scheduled_crews = schedule.crews
+    scheduled_crews = {**schedule.crews, **slot_crews}
     for row in scheduled_rows:
-        team_names.add(str(row["home_team"]))
-        team_names.add(str(row["away_team"]))
+        # A CFP slot's side not yet placed is null (TBD) and names no team.
+        for side in ("home_team", "away_team"):
+            if row[side] is not None:
+                team_names.add(str(row[side]))
         sched_crew = scheduled_crews.get(int(row["game_id"]))
         if sched_crew is not None:
             person_ids.update(person_id for person_id, _ in sched_crew.entries)
@@ -842,8 +958,10 @@ def build_site_data(
         scheduled_columns["date"].append(row["date_et"].isoformat())
         scheduled_columns["kickoff"].append(kickoff_value)
         scheduled_columns["time_slot"].append(time_slot(kickoff_value))
-        scheduled_columns["away_team"].append(team_index[str(row["away_team"])])
-        scheduled_columns["home_team"].append(team_index[str(row["home_team"])])
+        for side in ("away_team", "home_team"):
+            scheduled_columns[side].append(
+                team_index[str(row[side])] if row[side] is not None else None
+            )
         scheduled_columns["neutral"].append(bool(row["neutral_site"]))
         scheduled_columns["away_rank"].append(row["away_rank"])
         scheduled_columns["home_rank"].append(row["home_rank"])
@@ -968,7 +1086,7 @@ def build_site_data(
             "rivalries": rivalries_lookup,
             "venues": venues_lookup,
             "booths": booths_lookup,
-            "weeks": [dict(week) for week in schedule.weeks],
+            "weeks": _weeks_with_slots(schedule, slot_rows),
         },
         "telecasts": columns,
         "telecasts_unrated": unrated_columns,
@@ -983,6 +1101,9 @@ def build_site_data(
         )
         counts["unrated_shipped"] = len(unrated_rows)
         counts["scheduled_games"] = len(scheduled_rows)
+        counts["cfp_slots_shipped"] = len(slot_rows)
+        counts["cfp_slot_crews_dropped"] = slot_crews_dropped
+        counts["cfp_slots_invalid"] = cfp_slots_invalid
         counts["scheduled_network_unmapped"] = schedule.network_unmapped
         counts["unrated_left_out"] = tables.telecasts.filter(left_out_unrated_expr()).height
         counts["unrated_duplicates_dropped"] = duplicates_dropped

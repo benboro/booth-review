@@ -2,8 +2,9 @@
 only known files, an exact header match to each table's own column
 constant, a working loader, no game-level column name in any header, and
 every person_overrides.csv person_id resolving to a real people.csv row.
-crew_overrides.csv is the one documented exception to D-05/D-06 (04.3 D-01):
-its rows carry hand-confirmed booths, each cited to a public source_url.
+crew_overrides.csv and cfp_slots.csv are the documented exceptions to D-05/D-06
+(04.3 D-01; user 2026-12-17): their rows carry hand-confirmed booths or CFP schedule
+facts, each cited to a public source_url.
 
 Runs against the real data/reference/ folder (not a synthetic fixture) --
 this is the guard over what actually gets published.
@@ -20,6 +21,7 @@ import pytest
 
 from booth_review.build.booth_ranks import CFB_BOOTH_RANK_COLUMNS, load_cfb_booth_ranks
 from booth_review.build.bowls import BOWL_COLUMNS, load_bowls
+from booth_review.build.cfp_slots import CFP_SLOT_COLUMNS, load_cfp_slots
 from booth_review.build.crew_overrides import CREW_OVERRIDE_COLUMNS, load_crew_overrides
 from booth_review.build.rivalries import RIVALRY_COLUMNS, load_rivalries
 from booth_review.build.second_sources import (
@@ -118,6 +120,7 @@ KNOWN_TABLES: dict[str, tuple[tuple[str, ...] | None, Loader | None]] = {
     "bowls.csv": (BOWL_COLUMNS, load_bowls),
     "rivalries.csv": (RIVALRY_COLUMNS, load_rivalries),
     "crew_overrides.csv": (CREW_OVERRIDE_COLUMNS, load_crew_overrides),
+    "cfp_slots.csv": (CFP_SLOT_COLUMNS, load_cfp_slots),
     "venue_locations.csv": (VENUE_LOCATION_COLUMNS, load_venue_locations),
     "second_source_network_accepts.csv": (NETWORK_ACCEPT_COLUMNS, load_network_accepts),
     "second_source_gate_overrides.csv": (GATE_OVERRIDE_COLUMNS, load_gate_overrides),
@@ -151,8 +154,11 @@ KNOWN_TABLES: dict[str, tuple[tuple[str, ...] | None, Loader | None]] = {
 # 04.3 D-01: the one documented exception to Phase 3 D-05/D-06. Each row records a
 # main-feed booth that a cited public source (network press release, school game
 # notes, reputable outlet) already publishes; source_url is mandatory. No other
-# table may record who called which game.
-_D05_EXCEPTIONS: frozenset[str] = frozenset({"crew_overrides.csv"})
+# table may record who called which game, except cfp_slots.csv (user 2026-12-17): one
+# row per CFP game announced before CFBD lists it (date, kickoff, network, site, and the
+# booth once a network names it), every row cited to its public source_url and any booth
+# to its crew_source_url, each row hand-confirmed by the user.
+_D05_EXCEPTIONS: frozenset[str] = frozenset({"crew_overrides.csv", "cfp_slots.csv"})
 
 # Column names that would signal a game-level row (who called which game, a
 # figure, a matchup) leaking into a names-only or pointer-only public table
@@ -316,6 +322,22 @@ def test_crew_override_person_ids_exist() -> None:
         assert row["person_id"] in people_ids, (
             f"crew_overrides.csv line {line_no}: unknown person_id"
         )
+
+
+def test_cfp_slot_rows_cite_sources_and_known_people() -> None:
+    people_rows = read_reference_csv(REFERENCE_DIR / "people.csv", PEOPLE_COLUMNS)
+    people_ids = {row["person_id"] for row in people_rows}
+    rows = read_reference_csv_numbered(REFERENCE_DIR / "cfp_slots.csv", CFP_SLOT_COLUMNS)
+    for line_no, row in rows:
+        # The schedule may cite 506 (credited site-wide for schedules); a booth, like every
+        # hand-confirmed booth, cites another public source (04.3 D-01).
+        assert row["source_url"].startswith("https://"), f"cfp_slots.csv line {line_no}"
+        if row["crew_source_url"]:
+            problem = crew_source_url_problem(row["crew_source_url"])
+            assert problem is None, f"cfp_slots.csv line {line_no}: crew_source_url {problem}"
+        for column in ("pbp_person_id", "analyst_person_id"):
+            if row[column]:
+                assert row[column] in people_ids, f"cfp_slots.csv line {line_no}: unknown {column}"
 
 
 def test_rivalry_teams_use_canonical_crosswalk_names() -> None:

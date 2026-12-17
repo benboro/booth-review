@@ -116,6 +116,11 @@ Bowl name tags (2026-12-17): contract 2.11.0 adds telecasts_scheduled game_type,
 and bowl (regular, null and null on every synthetic scheduled row); site-data.json with those
 columns dropped and the version set back to 2.10.0 hashes to the Bowls-week digest
 (7957ee232357...), so no figure or crew changed.
+
+TBD CFP games (2026-12-17): contract 2.12.0 lets a telecasts_scheduled side be null (TBD) for
+an announced CFP game CFBD does not list yet (data/reference/cfp_slots.csv). The synthetic
+season ships no slot, so site-data.json with only the version set back to 2.11.0 hashes to the
+bowl-name-tags digest (3dfd15a07afe...): no figure or crew changed.
 """
 
 from __future__ import annotations
@@ -214,7 +219,7 @@ _GOLDEN: dict[str, str] = {
         "07ff159d34d5e0cfdd3b77f84c3ecaec0cd14c437fa015fe89333709317831c3"
     ),
     "processed/site-data.json": (
-        "3dfd15a07afe7b2e9dd308a3a91f13fa48709fa5ff70b75470222d91d5e48cb5"
+        "ec6dadc3c9b9cc9058687d426849c798192b7cdcc5caae5a65ac58ce89345703"
     ),
     "processed/telecast_flags.parquet": (
         "2e2f334909dc09ab5ff590cadd3d4cb2158678a2d980948cd454219ab82927e2"
