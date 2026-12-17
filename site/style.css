@@ -7637,6 +7637,12 @@ tr.is-matched > :first-child {
   border-bottom: 1px solid var(--rule-strong);
 }
 
+.wk-compact-table .wk-c-date {
+  width: 96px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .wk-compact-table .wk-c-time {
   width: 72px;
   white-space: nowrap;

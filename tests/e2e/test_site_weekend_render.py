@@ -589,11 +589,13 @@ def test_compact_table_rows_booths_and_keys(wk_page: Page) -> None:
         '"Latin Modern Demi"'
     )
     heads = wk_page.locator("#wk-host .wk-compact-table th").all_inner_texts()
-    assert heads == ["Time", "Game", "Network", "Booth"]
+    assert heads == ["Date", "Time", "Game", "Network", "Booth"]
     rows = wk_page.locator("#wk-host .wk-compact-table tbody tr")
     assert rows.count() == 2
     assert rows.nth(0).locator(".wk-c-booth").inner_text() == "Ann Caller · Bob Color"
     assert rows.nth(0).locator(".wk-c-time").inner_text() == "12:00 pm"
+    # The date leads each row, so a Bowls week that spans days still reads row by row.
+    assert rows.nth(0).locator("td").first.inner_text() == "Sat. Oct. 31"
     assert rows.nth(1).locator(".wk-c-booth").inner_text() == "Crew TBA"
     assert rows.nth(0).get_attribute("role") == "button"
     # ESPN+ games never draw in the grid.

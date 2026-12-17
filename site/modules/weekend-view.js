@@ -502,7 +502,7 @@ export function buildCompactTable(ctx) {
   section.append(el('h3', 'wk-compact-title', 'ESPN+ and regional'));
   const table = el('table', 'games-table wk-compact-table');
   const headRow = el('tr');
-  for (const label of ['Time', 'Game', 'Network', 'Booth']) {
+  for (const label of ['Date', 'Time', 'Game', 'Network', 'Booth']) {
     const th = el('th', null, label);
     th.scope = 'col';
     headRow.append(th);
@@ -527,6 +527,7 @@ export function buildCompactTable(ctx) {
     const gameTd = el('td', 'wk-c-game');
     fillTableMatchup(gameTd, compactMatchup(g), isRankedMatchup(g) ? rankBadge({ hidden: true }) : null);
     tr.append(
+      el('td', 'wk-c-date', dayLabel(g.date)),
       el('td', 'wk-c-time', g.kickoffMin == null ? 'Time TBA' : clock12(g.kickoffMin)),
       gameTd,
       net,

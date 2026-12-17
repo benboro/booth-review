@@ -60,7 +60,8 @@ records only where the site settles or applies them.
   it on.
 - This weekend is the sixth CFB tab and the fifth NFL tab (NFL behind its site flag): a
   control row (week stepper, day tabs), the timeline grid, a collapsible Time TBA strip, the
-  CFB ESPN+ and regional table, a saved-at line (when the crews and the schedule were saved)
+  CFB ESPN+ and regional table (Date, Time, Game, Network, Booth; the date leads so a Bowls
+  week that spans days reads row by row), a saved-at line (when the crews and the schedule were saved)
   and a source line that credits only the sources the sport uses. Nothing sits between the
   controls and the grid unless the reader needs it: the "crews not posted yet" note or the
   "no games match your picks" line (user 2026-11-14: the saved-at stamp above the grid was
