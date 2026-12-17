@@ -293,6 +293,16 @@ change at the 2020, 2025 and 2026 seasons. Average viewers mostly reflects which
 crew was assigned, not how well it called them; see
 [assignments, not quality](#assignments-not-quality).
 
+CollegeFootballData.com lists a College Football Playoff game only once both teams are
+known. So that every playoff game is on This weekend before then, the quarterfinals,
+semifinals and title game are typed by hand into the public `cfp_slots.csv` table from their
+published schedule (date, kickoff, network and site, plus any seed already placed). The
+user confirms every row. A game shows "TBD" for each team not yet set. When a network
+release names the booth, that booth is shown too, credited to the release. This is the
+third documented exception to the 506-only crew rule, alongside `crew_overrides.csv` and
+the NFL lineups. A row stops showing once CollegeFootballData.com lists the game; the
+game's own sources take over from then.
+
 ## The map
 
 The map shows where games were played and who traveled to call them. Each
@@ -398,7 +408,7 @@ The rows describe which games each booth was assigned and how those games turned
 
 506 lists a crew for nearly all Fox and CBS games, but often gives national games (Sunday, Monday and Thursday night, and streaming) a network and no crew. For those games, the first booth on a network's cited lineup release for that season is assigned to that network's flagship-window games that have no 506 crew. These games say "from published lineup" in the table and panel, which link the release. A crew 506 names always wins.
 
-This is the second documented exception to the 506-only crew rule, alongside the college-football crew overrides in `crew_overrides.csv`. The rows are typed by hand from the release and confirmed by the user; no network site is collected by script.
+This is a documented exception to the 506-only crew rule, alongside the college-football crew overrides in `crew_overrides.csv` and the College Football Playoff slots in `cfp_slots.csv`. The rows are typed by hand from the release and confirmed by the user; no network site is collected by script.
 
 ## NFL: The spread adjustment
 

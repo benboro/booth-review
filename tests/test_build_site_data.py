@@ -11,7 +11,7 @@ import json
 import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import polars as pl
@@ -33,6 +33,7 @@ from booth_review.build.viewership import TELECAST_FLAGS_SCHEMA, VIEWERSHIP_SCHE
 from booth_review.build.weekend import ScheduleInputs, week_labels, week_refs
 from booth_review.config import DataPaths
 from booth_review.contract.models import SITE_DATA_FIELDS, validate_site_data
+from booth_review.errors import ReferenceTableError
 from booth_review.sources.cfbd.parser import CfbdGame
 
 _GENERATED_AT = datetime(2026, 9, 27, 12, 0, 0, tzinfo=UTC)
@@ -1794,7 +1795,7 @@ def test_backup_crew_ships_espn_press_room_credit_and_main_crew(build_reference:
     )
     payload = _site(tables, build_reference)
 
-    assert payload["schema_version"] == "2.11.0"
+    assert payload["schema_version"] == "2.12.0"
     columns = payload["telecasts"]
     assert columns["crew_source_label"] == [None, "ESPN Press Room"]
     assert columns["crew_source_url"] == [None, release]
@@ -2015,6 +2016,9 @@ def test_title_game_before_rivalry_game_is_untagged_and_counted(
     assert counts == {
         "scheduled_games": 0,
         "scheduled_network_unmapped": 0,
+        "cfp_slots_shipped": 0,
+        "cfp_slot_crews_dropped": 0,
+        "cfp_slots_invalid": 0,
         "bowls_no_franchise": 0,
         "rivalry_games_tagged": 1,
         "rivalry_telecasts_tagged": 1,
@@ -2580,6 +2584,7 @@ def _scheduled_site(
     extra_telecasts: list[dict[str, object]] | None = None,
     crews: dict[int, ScheduledCrew] | None = None,
     kickoffs: dict[int, str] | None = None,
+    bowl_crosswalk: Literal["strict", "lenient"] = "strict",
 ) -> dict[str, Any]:
     rows = [_sched_row(g, **(row_overrides or {}).get(g.id, {})) for g in cfbd_games]
     frame = pl.concat([base.games, _games_frame(rows)], how="vertical_relaxed")
@@ -2611,7 +2616,12 @@ def _scheduled_site(
     tables = dataclasses.replace(base, games=frame, schedule=schedule)
     counts: dict[str, int] = {}
     site = build_site_data(
-        tables, build_coverage(tables), build_reference, generated_at, counts=counts
+        tables,
+        build_coverage(tables),
+        build_reference,
+        generated_at,
+        counts=counts,
+        bowl_crosswalk=bowl_crosswalk,
     )
     payload = site.model_dump(mode="json")
     payload["_counts"] = counts
@@ -2756,6 +2766,149 @@ def test_scheduled_postseason_games_carry_type_round_and_bowl(
     regular = [k for k, t in enumerate(block["game_type"]) if t == "regular"]
     assert regular
     assert all(block["bowl"][k] is None and block["playoff_round"][k] is None for k in regular)
+
+
+_SLOT_HEADER = (
+    "season,slot,playoff_round,date_et,kickoff_et,network_id,outlets,cfbd_venue_id,"
+    "official_name,core_name,franchise,home_team,away_team,pbp_person_id,analyst_person_id,"
+    "crew_source_url,crew_source_label,source_url\n"
+)
+_SLOT_PR = "https://espnpressroom.com/press-release/synthetic-cfp-commentators/"
+_SLOT_SCHEDULE = "https://example.com/synthetic-cfp-schedule/"
+
+
+def _slot_reference(tmp_path: Path, build_reference: Path, rows: str) -> Path:
+    import shutil
+
+    reference = tmp_path / "reference"
+    shutil.copytree(build_reference, reference)
+    (reference / "cfp_slots.csv").write_text(_SLOT_HEADER + rows, encoding="utf-8")
+    return reference
+
+
+def test_announced_cfp_games_ship_with_tbd_sides_until_cfbd_lists_them(
+    small_tables: BuildTables, build_reference: Path, tmp_path: Path
+) -> None:
+    """2.12.0: a cfp_slots.csv game CFBD does not list ships as a scheduled CFP row with a
+    null (TBD) side for each team not yet placed, its round, bowl, network and cited booth;
+    a slot CFBD lists (same season, round and venue) ships only as CFBD's game, and the
+    Bowls week runs to the Sunday after the last slot."""
+    reference = _slot_reference(
+        tmp_path,
+        build_reference,
+        "2026,lakeside,quarterfinal,2026-12-30,19:30,net-a,net-a,900,"
+        f"Acme Lakeside Bowl,Lakeside Bowl,lakeside-bowl,Sched Home 102,,,,,,{_SLOT_SCHEDULE}\n"
+        "2026,gulfport,semifinal,2027-01-02,12:00,net-a,net-a,901,"
+        f"Gulfport Bowl,Gulfport Bowl,gulfport-bowl,,,,,,,{_SLOT_SCHEDULE}\n"
+        "2026,title,championship,2027-01-25,19:30,net-a,net-a,902,,,,,,"
+        f"mike-golic-jr,dale-harlow,{_SLOT_PR},ESPN Press Room,{_SLOT_SCHEDULE}\n"
+        # Another season's slot never ships.
+        "2025,old,championship,2026-01-19,19:30,net-a,net-a,902,,,,,,,,,,"
+        f"{_SLOT_SCHEDULE}\n",
+    )
+    rows: dict[int, dict[str, object]] = {
+        **_BOWL_ROWS,
+        # CFBD lists the Gulfport semifinal: its slot gives way to the game.
+        202: {
+            "season_type": "postseason",
+            "game_type": "playoff",
+            "playoff_round": "semifinal",
+            "venue_id": 901,
+        },
+    }
+    payload = _scheduled_site(
+        small_tables,
+        _with_bowls(),
+        {},
+        reference,
+        rows,
+        generated_at=datetime(2026, 12, 16, 12, tzinfo=UTC),
+    )
+    block = payload["telecasts_scheduled"]
+    lookups = payload["lookups"]
+    slots = [k for k, home in enumerate(block["home_team"]) if block["away_team"][k] is None]
+    assert len(slots) == 2
+    quarter, title = slots
+    assert lookups["teams"][block["home_team"][quarter]]["name"] == "Sched Home 102"
+    assert block["date"][quarter] == "2026-12-30"
+    assert block["kickoff"][quarter] == "2026-12-30T19:30:00-05:00"
+    assert block["time_slot"][quarter] == "prime"
+    assert block["game_type"][quarter] == "playoff"
+    assert block["playoff_round"][quarter] == "quarterfinal"
+    assert lookups["bowls"][block["bowl"][quarter]]["core"] == "Lakeside Bowl"
+    assert lookups["networks"][block["network"][quarter]]["id"] == "net-a"
+    assert block["neutral"][quarter] is True
+    assert block["week"][quarter] == "B"
+    assert block["crew"][quarter] == []
+    assert block["home_conference"][quarter] is not None
+    assert block["home_team"][title] is None
+    assert block["playoff_round"][title] == "championship"
+    assert block["bowl"][title] is None
+    people = lookups["people"]
+    assert [(people[e["person"]]["id"], e["role"]) for e in block["crew"][title]] == [
+        ("mike-golic-jr", "pbp"),
+        ("dale-harlow", "analyst"),
+    ]
+    assert block["crew_source_url"][title] == _SLOT_PR
+    assert block["crew_source_label"][title] == "ESPN Press Room"
+    # The listed semifinal ships once, as CFBD's game with its teams.
+    semis = [k for k, r in enumerate(block["playoff_round"]) if r == "semifinal"]
+    assert [lookups["teams"][block["home_team"][k]]["name"] for k in semis] == ["Sched Home 202"]
+    bowls_week = next(w for w in lookups["weeks"] if w["label"] == "B")
+    assert bowls_week["end"] == "2027-01-31"
+    assert payload["_counts"]["cfp_slots_shipped"] == 2
+    assert payload["_counts"]["cfp_slot_crews_dropped"] == 0
+
+
+def test_cfp_slots_wait_for_the_bowls_week_and_drop_an_unknown_booth(
+    small_tables: BuildTables, build_reference: Path, tmp_path: Path
+) -> None:
+    rows = (
+        "2026,title,championship,2027-01-25,19:30,net-a,net-a,902,,,,,,"
+        f"nobody-known,dale-harlow,{_SLOT_PR},ESPN Press Room,{_SLOT_SCHEDULE}\n"
+    )
+    reference = _slot_reference(tmp_path, build_reference, rows)
+    early = _scheduled_site(small_tables, _with_bowls(), {}, reference, _BOWL_ROWS)
+    assert early["freshness"]["weekend"]["label"] == "5"
+    assert None not in early["telecasts_scheduled"]["home_team"]
+    assert early["_counts"]["cfp_slots_shipped"] == 0
+    late = _scheduled_site(
+        small_tables,
+        _with_bowls(),
+        {},
+        reference,
+        _BOWL_ROWS,
+        generated_at=datetime(2026, 12, 16, 12, tzinfo=UTC),
+    )
+    block = late["telecasts_scheduled"]
+    k = block["home_team"].index(None)
+    assert block["crew"][k] == []
+    assert block["crew_source_url"][k] is None
+    assert late["_counts"]["cfp_slot_crews_dropped"] == 1
+
+
+def test_malformed_cfp_slots_fail_a_strict_build_but_never_the_job(
+    small_tables: BuildTables, build_reference: Path, tmp_path: Path
+) -> None:
+    reference = _slot_reference(
+        tmp_path,
+        build_reference,
+        f"2026,title,final-four,2027-01-25,19:30,net-a,net-a,902,,,,,,,,,,{_SLOT_SCHEDULE}\n",
+    )
+    with pytest.raises(ReferenceTableError, match=r"cfp_slots\.csv: line 2"):
+        _scheduled_site(small_tables, _with_bowls(), {}, reference, _BOWL_ROWS)
+    payload = _scheduled_site(
+        small_tables,
+        _with_bowls(),
+        {},
+        reference,
+        _BOWL_ROWS,
+        generated_at=datetime(2026, 12, 16, 12, tzinfo=UTC),
+        bowl_crosswalk="lenient",
+    )
+    assert None not in payload["telecasts_scheduled"]["home_team"]
+    assert payload["_counts"]["cfp_slots_invalid"] == 1
+    assert payload["_counts"]["cfp_slots_shipped"] == 0
 
 
 def test_scheduled_rivalry_meeting_is_tagged(

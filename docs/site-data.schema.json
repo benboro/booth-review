@@ -625,7 +625,14 @@
         },
         "away_team": {
           "items": {
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": "Away Team",
           "type": "array"
@@ -731,7 +738,14 @@
         },
         "home_team": {
           "items": {
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": "Home Team",
           "type": "array"
@@ -1996,7 +2010,7 @@
       "type": "object"
     }
   },
-  "$id": "booth-review/site-data/2.11.0",
+  "$id": "booth-review/site-data/2.12.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -2018,7 +2032,7 @@
       "$ref": "#/$defs/Lookups"
     },
     "schema_version": {
-      "const": "2.11.0",
+      "const": "2.12.0",
       "title": "Schema Version",
       "type": "string"
     },

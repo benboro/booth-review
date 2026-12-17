@@ -464,7 +464,10 @@ def test_render_methodology_resolves_md_links_against_docs(
 # digest, so only those sentences moved it).
 # Re-pinned at Phase 28 Plan 06: the footer trademark line names conference logos too
 # (probe: the previous pages.py reproduces the old digest, so only that sentence moved it).
-_METHODOLOGY_FLAG_OFF_SHA256 = "ac7f2b2d3977a0d1eb5dbf486e56b4a1219aef7d2f65fc345d4078184ce9a6be"
+# Re-pinned for TBD CFP games (2026-12-17): the Crews section explains cfp_slots.csv and the
+# NFL lineups paragraph names it (probe: the previous methodology.md reproduces the old
+# digest, so only that prose moved it).
+_METHODOLOGY_FLAG_OFF_SHA256 = "4be3c483a6585808f5ee4bd3d60e9f1427dc995d08fd593081b215ee95e3883d"
 
 _NFL_ANCHORS = (
     "nfl-special-games",

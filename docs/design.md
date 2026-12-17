@@ -308,6 +308,11 @@ records only where the site settles or applies them.
   bowl. On a phone the tag sits in flow under the booth line, with no frame (the 4px family edge
   frames the row). Hover turns the frame ink. Scheduled postseason games (no telecast row yet)
   carry their type, round and bowl from contract 2.11.0, so they get the same marks.
+- Every CFP game is on This weekend even before its teams are set (user 2026-12-17): an
+  announced quarterfinal, semifinal or title game from `data/reference/cfp_slots.csv` reads
+  "TBD vs. Utah" or "TBD vs. TBD" (conference "TBD" in the modal and hover card) with its bowl
+  frame, name tag and CFP mark, until CFBD lists the game. TBS and truTV are timeline rows, so a
+  TNT / TBS / truTV simulcast whose primary resolves to either still draws on the grid.
 - Every CFP game on This weekend (user 2026-12-16), at a bowl or not, carries the official CFP
   football mark (the title-game emblem file, `title-mark.js#cfpMark`) in the corner slot the
   rivalry swords use: on the matchup line, or under the ranked badge on the booth line. A CFP

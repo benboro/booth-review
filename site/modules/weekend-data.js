@@ -25,6 +25,16 @@ export { isUnplayedGame } from './weekend.js';
 export const TBA_NETWORK = Object.freeze({ id: 'tba', name: 'Network TBA', family: 'other' });
 
 /**
+ * The synthetic team a null side points at in the facade (client-side only): a CFP game
+ * announced before its teams are set (2.12.0, data/reference/cfp_slots.csv). It has no slug, so
+ * no School pick ever matches it.
+ */
+export const TBD_TEAM = Object.freeze({ name: 'TBD' });
+
+/** The conference of a TBD side (client-side only), so a panel reads "TBD", not "Not recorded". */
+export const TBD_CONFERENCE = Object.freeze({ name: 'TBD', is_fbs: false });
+
+/**
  * The label of the week whose Monday-to-Sunday window holds an ET date.
  * @param {{label: string, start: string, end: string}[]} weeks
  * @param {string} isoDate
@@ -78,7 +88,17 @@ export function scheduledFacade(data) {
   const raw = data.scheduledRaw ?? { season: [] };
   const n = raw.season.length;
   const tbaIdx = data.lookups.networks.length;
-  const lookups = { ...data.lookups, networks: [...data.lookups.networks, TBA_NETWORK] };
+  const tbdIdx = data.lookups.teams.length;
+  const tbdConfIdx = data.lookups.conferences.length;
+  const lookups = {
+    ...data.lookups,
+    networks: [...data.lookups.networks, TBA_NETWORK],
+    teams: [...data.lookups.teams, TBD_TEAM],
+    conferences: [...data.lookups.conferences, TBD_CONFERENCE],
+  };
+  // A TBD side (null team) reads conference "TBD" too.
+  const sideConference = (side) => (raw[`${side}_conference`] ?? nulls())
+    .map((v, j) => (raw[`${side}_team`]?.[j] == null ? tbdConfIdx : v));
   const nulls = () => new Array(n).fill(null);
   const booths = lookups.booths ?? [];
   const booth = Array.from({ length: n }, (_, j) => scheduledBoothIndex(booths, data.lookups.networks, raw, j));
@@ -95,6 +115,10 @@ export function scheduledFacade(data) {
   const t = {
     ...raw,
     network: (raw.network ?? nulls()).map((v) => v ?? tbaIdx),
+    away_team: (raw.away_team ?? []).map((v) => v ?? tbdIdx),
+    home_team: (raw.home_team ?? []).map((v) => v ?? tbdIdx),
+    away_conference: sideConference('away'),
+    home_conference: sideConference('home'),
     outlets: raw.outlets ?? Array.from({ length: n }, () => []),
     place: raw.place ?? nulls(),
     away_points: nulls(),

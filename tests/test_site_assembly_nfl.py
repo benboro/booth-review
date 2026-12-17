@@ -74,7 +74,9 @@ NFL_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "contract" / "nfl-data.fixture.
 # Re-pinned for the bowl name tags (2026-12-17): contract 2.11.0 adds telecasts_scheduled
 # game_type, playoff_round and bowl (regular, null, null on every fixture row); dropping them
 # and setting the version back to 2.10.0 gives the score-column digest 3e5092f00c6f...
-_SITE_DATA_SHA256 = "8f4ad4bb345d08364bc73cec4de8c36e0f265abf3ae2b8c53fdaf59288503a49"
+# Re-pinned for TBD CFP games (2026-12-17): contract 2.12.0 moves only the fixture's version;
+# setting it back to 2.11.0 gives the bowl-name-tags digest 8f4ad4bb345d...
+_SITE_DATA_SHA256 = "0e9540075747ded8ee9d9f768bcfbc234b4a9be49a9db58d8787a563f3903066"
 # Re-pinned at Phase 13 Plan 01: footer RT-23/RT-24 lines, data-theme and color-scheme,
 # new header with theme slot, site name.
 # Re-pinned at Phase 17 Plan 06: inline hash-pinned theme-init.js script, sha256 CSP and
@@ -129,7 +131,9 @@ _COVERAGE_SHA256 = "1d3cfc66d673c021045d2d225b89daa91999bb4698e5de461f761eb2a924
 # through its site-data cache-bust version (diffed against main, one changed line).
 # Re-pinned for the bowl name tags (2026-12-17): contract 2.11.0 moves the index only through
 # its site-data cache-bust version (diffed against origin/main, one changed line).
-_INDEX_PRE_PHASE_SHA256 = "de3ff0c538da76a57df8898376bcffffc7b9e8ff54e740a2c8e97ecef09400af"
+# Re-pinned for TBD CFP games (2026-12-17): contract 2.12.0 moves the index only through its
+# site-data cache-bust version.
+_INDEX_PRE_PHASE_SHA256 = "b4e35a195bea0b0b217ae39f08b8770febac0ce8c2bb4a5e8a8d87423fa16ad3"
 
 _CANARY = "invented-nfl-canary-key-0001"
 _META_OFF = '<meta name="booth-review-sports" content="cfb">'

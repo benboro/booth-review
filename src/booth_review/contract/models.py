@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from booth_review.sources.second_rows import SECOND_SOURCE_HOSTS, host_matches
 
-SCHEMA_VERSION = "2.11.0"
+SCHEMA_VERSION = "2.12.0"
 
 _S506_HOST = "506sports.com"
 
@@ -413,8 +413,10 @@ class ScheduledColumns(BaseModel):
     date: list[str]
     kickoff: list[str | None]
     time_slot: list[Literal["noon", "afternoon", "prime", "late"] | None]
-    away_team: list[int]
-    home_team: list[int]
+    # 2.12.0: null = TBD, only on a CFP game announced before its teams are set (a
+    # data/reference/cfp_slots.csv slot CFBD does not list yet).
+    away_team: list[int | None]
+    home_team: list[int | None]
     neutral: list[bool]
     away_rank: list[int | None]
     home_rank: list[int | None]
@@ -472,7 +474,7 @@ class CoverageRow(BaseModel):
 class SiteData(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
-    schema_version: Literal["2.11.0"]
+    schema_version: Literal["2.12.0"]
     generated_at: str
     freshness: Freshness
     lookups: Lookups
@@ -620,10 +622,20 @@ class SiteData(BaseModel):
                 )
         num_conferences = len(self.lookups.conferences)
         for i in range(sn):
-            if not 0 <= sc.away_team[i] < num_teams:
-                raise ValueError(f"telecasts_scheduled.away_team[{i}]: team index out of range")
-            if not 0 <= sc.home_team[i] < num_teams:
-                raise ValueError(f"telecasts_scheduled.home_team[{i}]: team index out of range")
+            for side_name, side_col in (
+                ("away_team", sc.away_team),
+                ("home_team", sc.home_team),
+            ):
+                team = side_col[i]
+                if team is None:
+                    if sc.game_type[i] != "playoff":
+                        raise ValueError(
+                            f"telecasts_scheduled.{side_name}[{i}]: TBD only on a playoff game"
+                        )
+                elif not 0 <= team < num_teams:
+                    raise ValueError(
+                        f"telecasts_scheduled.{side_name}[{i}]: team index out of range"
+                    )
             sched_network = sc.network[i]
             if sched_network is not None and not 0 <= sched_network < num_networks:
                 raise ValueError(f"telecasts_scheduled.network[{i}]: network index out of range")
@@ -647,7 +659,7 @@ class SiteData(BaseModel):
                     raise ValueError(
                         f"telecasts_scheduled.rivalry[{i}]: rivalry index out of range"
                     )
-                pair = sorted((sc.away_team[i], sc.home_team[i]))
+                pair = sorted(t for t in (sc.away_team[i], sc.home_team[i]) if t is not None)
                 if pair != self.lookups.rivalries[sched_rivalry].teams:
                     raise ValueError(
                         f"telecasts_scheduled.rivalry[{i}]: teams do not match the rivalry"
@@ -718,11 +730,19 @@ class SiteData(BaseModel):
                     raise ValueError(f"{block_name}.week[{i}]: not a label in lookups.weeks")
 
         # WR-01: no block ships a game or telecast id, so a game is its
-        # (date, away_team, home_team); count only, never a value (T-03-04).
-        game_keys = Counter(
+        # (date, away_team, home_team); count only, never a value (T-03-04). A scheduled
+        # CFP game with a TBD side (2.12.0) adds its kickoff and venue, so two announced
+        # games on one date with no teams yet stay apart.
+        game_keys: Counter[tuple[object, ...]] = Counter(
             (cols.date[i], cols.away_team[i], cols.home_team[i])
-            for cols in (tc, uc, sc)
+            for cols in (tc, uc)
             for i in range(len(cols.season))
+        )
+        game_keys.update(
+            (sc.date[i], sc.away_team[i], sc.home_team[i])
+            if sc.away_team[i] is not None and sc.home_team[i] is not None
+            else (sc.date[i], sc.away_team[i], sc.home_team[i], sc.kickoff[i], sc.place[i])
+            for i in range(sn)
         )
         repeated = sum(1 for n in game_keys.values() if n > 1)
         if repeated:

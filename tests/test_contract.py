@@ -862,7 +862,7 @@ def test_unrated_block_has_no_cfbd_only_fields() -> None:
 def _with_unrated_row(data: dict[str, Any]) -> dict[str, Any]:
     """The fixture plus a one-row unrated block (a regular 2019 net-b game,
     crewless, cause none); every unrated variant mutates this row."""
-    data["schema_version"] = "2.11.0"
+    data["schema_version"] = "2.12.0"
     # The replaced unrated block was the only user of the last two venues.
     del data["lookups"]["venues"][7:]
     row: dict[str, Any] = {
@@ -1280,6 +1280,37 @@ def test_scheduled_rivalry_validates_on_its_teams_only() -> None:
         validate_site_data(_sched(_load_fixture(), rivalry=1))
     with pytest.raises(ValidationError, match=r"telecasts_scheduled\.rivalry\[0\]: rivalry index"):
         validate_site_data(_sched(_load_fixture(), rivalry=99))
+
+
+def test_scheduled_tbd_side_only_on_a_playoff_game() -> None:
+    """2.12.0: a null (TBD) side is allowed only on a CFP game announced before its teams."""
+    with pytest.raises(ValidationError, match=r"telecasts_scheduled\.away_team\[0\]: TBD"):
+        validate_site_data(_sched(_load_fixture(), away_team=None))
+    validate_site_data(
+        _sched(_load_fixture(), away_team=None, game_type="playoff", playoff_round="semifinal")
+    )
+
+
+def test_two_tbd_games_on_one_date_stay_apart_by_kickoff() -> None:
+    data = _load_fixture()
+    sched = data["telecasts_scheduled"]
+    for j in (0, 1):
+        sched["away_team"][j] = None
+        sched["home_team"][j] = None
+        sched["game_type"][j] = "playoff"
+        sched["playoff_round"][j] = "quarterfinal"
+        sched["rivalry"][j] = None
+        sched["date"][j] = sched["date"][0]
+        sched["place"][j] = sched["place"][0]
+    day = sched["date"][0]
+    sched["kickoff"][0], sched["time_slot"][0] = f"{day}T12:00:00-05:00", "noon"
+    sched["kickoff"][1], sched["time_slot"][1] = f"{day}T20:00:00-05:00", "prime"
+    validate_site_data(data)
+    sched["kickoff"][1] = sched["kickoff"][0]
+    sched["time_slot"][1] = sched["time_slot"][0]
+    sched["place"][1] = sched["place"][0]
+    with pytest.raises(ValidationError, match="appear more than once"):
+        validate_site_data(data)
 
 
 def test_week_start_after_end_rejected() -> None:

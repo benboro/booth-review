@@ -107,7 +107,7 @@ wheels = [
 
 [[package]]
 name = "booth-review"
-version = "0.21.37"
+version = "0.21.38"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
