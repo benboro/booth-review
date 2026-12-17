@@ -295,6 +295,19 @@ records only where the site settles or applies them.
   themes; the ink hairline was hard to see in light mode, and 3px holds on CBS's gold-brown). The frame is inset because an outside
   outline hides under the sticky axis and row heads; a pick's heavier ring replaces it. Module
   subtitles sit on the title's baseline.
+- A game played at a bowl on This weekend, CFP or not (user 2026-12-16 mockup), gets a 2px
+  `--game-bowl` bronze frame at the cell's edge with a 1px page keyline inside it (bronze sits at
+  1.7:1 on the dark theme's gold), drawn over the gold lead frame, which runs on 3px further in so
+  it still shows. A rounded bronze name tag (12px semibold, `--game-bowl-ink` text: white light,
+  page colour dark) with the bowl's core name straddles the bottom edge. Those cells are 48px
+  with 8px under the booth line, and a day with one spaces sub-rows 57px apart so the tag's 8px
+  hang never touches the row below. On a phone the tag sits in flow under the booth line. A bowl
+  with no `bowls.csv` name gets neither frame nor tag. Hover turns the frame ink.
+- Every CFP game on This weekend (user 2026-12-16), at a bowl or not, carries the official CFP
+  football mark (the title-game emblem file, `title-mark.js#cfpMark`) in the corner slot the
+  rivalry swords use: on the matchup line, or under the ranked badge on the booth line. A CFP
+  game away from a bowl gets no frame or tag. On a known crew's deepened fill the mark uses the
+  light-laced dark-theme file in both themes; elsewhere it follows the theme.
 - The This weekend timeline is plain DOM, not a chart: rows follow network precedence in
   a 96px label column (network logos centred in it, user 2026-11-11: the round marks get
   equal room on both sides instead of a gap before the lane; the phone rows' 56px logo slot

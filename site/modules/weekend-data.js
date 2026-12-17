@@ -12,6 +12,7 @@
  */
 
 import { BOOTH_TIER_CODE } from './data.js';
+import { gameTypeInfo } from './format.js';
 import { familyKey } from './palette.js';
 import { defaultState, passesFadeFilters, personOnGame } from './select.js';
 import { crewIndex } from './crew-groups.js';
@@ -158,6 +159,36 @@ function conferenceName(obj, idx) {
   return idx == null ? null : (obj.lookups.conferences?.[idx]?.name ?? null);
 }
 
+/**
+ * The bowl a postseason game is played at, for its This weekend bronze frame and name tag (user
+ * 2026-12-16): the bowl's core name (never the sponsor), with `full` adding the round for a CFP
+ * game at a bowl ("Cotton Bowl, CFP quarterfinal") for the tooltip and the accessible name.
+ * Null for a regular-season game, a CFP game away from a bowl (it gets only the CFP mark), and a
+ * bowl whose name is not in `lookups.bowls` yet. The scheduled facade ships every row as
+ * regular season, so only telecast rows carry one.
+ * @param {object} obj - `data` or the scheduled facade.
+ * @param {number} i
+ * @returns {{name: string, full: string}|null}
+ */
+export function weekendEvent(obj, i) {
+  const info = gameTypeInfo(obj, i);
+  if (info == null) return null;
+  const core = obj.lookups.bowls?.[obj.t.bowl?.[i]]?.core ?? null;
+  if (core == null) return null;
+  return { name: core, full: info.kind === 'playoff' ? `${core}, ${info.label}` : core };
+}
+
+/**
+ * A CFP game's round label ("CFP first round"), for its CFP mark; null for any other game.
+ * @param {object} obj - `data` or the scheduled facade.
+ * @param {number} i
+ * @returns {string|null}
+ */
+export function weekendPlayoff(obj, i) {
+  const info = gameTypeInfo(obj, i);
+  return info?.kind === 'playoff' ? info.label : null;
+}
+
 function weekendGame(data, obj, block, i, week, weekend) {
   const t = obj.t;
   const netIdx = t.network[i];
@@ -198,6 +229,10 @@ function weekendGame(data, obj, block, i, week, weekend) {
     venue: placeIdx == null ? null : (obj.lookups.venues?.[placeIdx] ?? null),
     // The rivalry's name (the cell's swords icon and its accessible name), or null.
     rivalry: obj.lookups.rivalries?.[t.rivalry?.[i]]?.name ?? null,
+    // The bowl it is played at (the cell's frame and name tag), or null.
+    event: weekendEvent(obj, i),
+    // A CFP game's round label (the cell's CFP mark), or null.
+    playoff: weekendPlayoff(obj, i),
   };
 }
 

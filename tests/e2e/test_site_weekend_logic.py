@@ -531,3 +531,22 @@ def test_whole_week_day_model_orders_rows_by_date_with_undated_last(weekend_page
         ["2026-11-16", "espn", True],
         [None, "cbs", True],
     ]
+
+
+def test_event_day_spaces_sub_rows_for_the_hanging_name_tag(weekend_page: Page) -> None:
+    """A day with a bowl game spaces sub-rows 57px apart (a 48px cell plus the tag's
+    8px hang and the 1px gap); a day without one keeps the 45px pitch."""
+    overlap = [
+        _game(key="a", networkId="espn", kickoffMin=720),
+        _game(key="b", networkId="espn", kickoffMin=780),
+    ]
+    event = {"name": "Cotton Bowl", "full": "Cotton Bowl, CFP quarterfinal"}
+    plain, tagged = _run(
+        weekend_page,
+        "const m = (gs) => W.buildDayModel(gs, {sport: 'cfb', day: '2026-10-31', width: 1440});"
+        "const pick = (x) => [x.subRowPitch, x.rows[0].subRows, x.rows[0].height];"
+        "return [pick(m(arg[0])), pick(m(arg[1]))];",
+        [overlap, [{**overlap[0], "event": event}, overlap[1]]],
+    )
+    assert plain == [45, 2, 89]
+    assert tagged == [57, 2, 113]

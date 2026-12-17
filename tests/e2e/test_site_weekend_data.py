@@ -597,3 +597,29 @@ def test_nfl_neutral_follows_one_rule_for_played_and_upcoming(
         return games.filter((g) => g.neutral).map((g) => g.index);"""
     )
     assert got == [9]
+
+
+def test_weekend_event_is_the_bowl_and_playoff_is_the_cfp_round(lead_page: Page) -> None:
+    """Only a game at a named bowl gets an event (the frame and tag), CFP or not; every CFP game
+    gets its round (the CFP mark), at a bowl or not; a regular game or an unnamed bowl none."""
+    out = lead_page.evaluate(
+        _js(
+            "const obj = (type, round, bowl) => ({t: {game_type: [type], playoff_round: [round],"
+            " bowl: [bowl]}, lookups: {bowls: [{core: 'Harbor Bowl'}]}});"
+            "const both = (o) => [W.weekendEvent(o, 0), W.weekendPlayoff(o, 0)];"
+            "return ["
+            " both(obj('bowl', null, 0)),"
+            " both(obj('playoff', 'quarterfinal', 0)),"
+            " both(obj('playoff', 'first_round', null)),"
+            " both(obj('regular', null, null)),"
+            " both(obj('bowl', null, null)),"
+            "];"
+        )
+    )
+    assert out == [
+        [{"name": "Harbor Bowl", "full": "Harbor Bowl"}, None],
+        [{"name": "Harbor Bowl", "full": "Harbor Bowl, CFP quarterfinal"}, "CFP quarterfinal"],
+        [None, "CFP first round"],
+        [None, None],
+        [None, None],
+    ]
