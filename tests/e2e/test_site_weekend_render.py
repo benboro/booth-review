@@ -589,11 +589,13 @@ def test_compact_table_rows_booths_and_keys(wk_page: Page) -> None:
         '"Latin Modern Demi"'
     )
     heads = wk_page.locator("#wk-host .wk-compact-table th").all_inner_texts()
-    assert heads == ["Time", "Game", "Network", "Booth"]
+    assert heads == ["Date", "Time", "Game", "Network", "Booth"]
     rows = wk_page.locator("#wk-host .wk-compact-table tbody tr")
     assert rows.count() == 2
     assert rows.nth(0).locator(".wk-c-booth").inner_text() == "Ann Caller · Bob Color"
     assert rows.nth(0).locator(".wk-c-time").inner_text() == "12:00 pm"
+    # The date leads each row, so a Bowls week that spans days still reads row by row.
+    assert rows.nth(0).locator("td").first.inner_text() == "Sat. Oct. 31"
     assert rows.nth(1).locator(".wk-c-booth").inner_text() == "Crew TBA"
     assert rows.nth(0).get_attribute("role") == "button"
     # ESPN+ games never draw in the grid.
@@ -1042,3 +1044,170 @@ def test_hostile_venue_text_stays_literal_on_this_weekend(wk_page: Page) -> None
     assert wk_page.locator("#wk-host .wk-c-game").inner_text().endswith(f"({payload}, TX)")
     # Network logos are images too; only the payload's own src would mark an injection.
     assert wk_page.locator("#wk-host img[src=x]").count() == 0
+
+
+# -- Bowl name tags and CFP marks (user 2026-12-16) ---------------------------------------
+
+_BOWL = {"name": "Harbor Bowl", "full": "Harbor Bowl"}
+_CFP_BOWL = {"name": "Summit Bowl", "full": "Summit Bowl, CFP quarterfinal"}
+
+
+def _token(page: Page, name: str, prop: str = "color") -> str:
+    """A CSS colour token resolved to the computed rgb() form."""
+    return page.evaluate(  # type: ignore[no-any-return]
+        """([name, prop]) => { const d = document.createElement('div');
+          d.style[prop] = `var(${name})`; document.querySelector('#wk-host').append(d);
+          const c = getComputedStyle(d)[prop]; d.remove(); return c; }""",
+        [name, prop],
+    )
+
+
+def _after(page: Page, selector: str, prop: str) -> str:
+    return page.evaluate(  # type: ignore[no-any-return]
+        "([s, p]) => getComputedStyle(document.querySelector(s), '::after')[p]", [selector, prop]
+    )
+
+
+def _height(page: Page, selector: str) -> float:
+    return page.evaluate(  # type: ignore[no-any-return]
+        "(s) => document.querySelector(s).getBoundingClientRect().height", selector
+    )
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_bowl_cell_gets_a_bronze_frame_and_name_tag(wk_page: Page, theme: str) -> None:
+    _mount(wk_page, [_known(key="b", event=_BOWL)], theme=theme)
+    cell = _cell("b")
+    assert "wk-cell--event" in (wk_page.locator(cell).get_attribute("class") or "")
+    assert wk_page.locator(f"{cell} .wk-event").inner_text() == "Harbor Bowl"
+    assert wk_page.locator(f"{cell} .cfp-mark").count() == 0
+    assert _after(wk_page, cell, "borderTopColor") == _token(wk_page, "--game-bowl")
+    assert _after(wk_page, cell, "borderTopWidth") == "2px"
+    assert _style(wk_page, f"{cell} .wk-event", "backgroundColor") == _token(
+        wk_page, "--game-bowl", "backgroundColor"
+    )
+    assert _style(wk_page, f"{cell} .wk-event", "color") == _token(wk_page, "--game-bowl-ink")
+    assert _height(wk_page, cell) == 48
+    assert "Harbor Bowl." in (wk_page.locator(cell).get_attribute("aria-label") or "")
+
+
+def test_cfp_game_away_from_a_bowl_gets_only_the_cfp_mark(wk_page: Page) -> None:
+    _mount(wk_page, [_known(key="c", event=None, playoff="CFP first round")])
+    cell = _cell("c")
+    assert "wk-cell--event" not in (wk_page.locator(cell).get_attribute("class") or "")
+    assert wk_page.locator(f"{cell} .wk-event").count() == 0
+    assert _after(wk_page, cell, "content") == "none"
+    assert wk_page.locator(f"{cell} .cfp-mark img").count() == 1
+    assert _height(wk_page, cell) == 44
+    assert "CFP first round." in (wk_page.locator(cell).get_attribute("aria-label") or "")
+
+
+def test_cfp_game_at_a_bowl_gets_frame_tag_and_mark(wk_page: Page) -> None:
+    _mount(wk_page, [_known(key="q", event=_CFP_BOWL, playoff="CFP quarterfinal")])
+    cell = _cell("q")
+    assert "wk-cell--event" in (wk_page.locator(cell).get_attribute("class") or "")
+    assert wk_page.locator(f"{cell} .wk-event").inner_text() == "Summit Bowl"
+    assert wk_page.locator(f"{cell} .cfp-mark img").count() == 1
+    label = wk_page.locator(cell).get_attribute("aria-label") or ""
+    assert "Summit Bowl, CFP quarterfinal." in label
+
+
+def test_unnamed_bowl_keeps_the_frame_without_a_tag(wk_page: Page) -> None:
+    unnamed = {"name": None, "full": "CFP semifinal"}
+    _mount(wk_page, [_known(key="u", event=unnamed, playoff="CFP semifinal")])
+    cell = _cell("u")
+    assert _after(wk_page, cell, "borderTopColor") == _token(wk_page, "--game-bowl")
+    assert wk_page.locator(f"{cell} .wk-event").count() == 0
+    assert _height(wk_page, cell) == 48
+    assert "CFP semifinal." in (wk_page.locator(cell).get_attribute("aria-label") or "")
+
+
+def test_lead_bowl_keeps_its_gold_inside_the_bronze(wk_page: Page) -> None:
+    _mount(wk_page, [_known(key="l", lead=True, boothRank=1, event=_BOWL)])
+    cell = _cell("l")
+    shadow = _style(wk_page, cell, "boxShadow")
+    assert _token(wk_page, "--lead-frame") in shadow
+    assert "6px inset" in shadow or "inset 0px 0px 0px 6px" in shadow
+    assert _after(wk_page, cell, "borderTopColor") == _token(wk_page, "--game-bowl")
+
+
+@pytest.mark.parametrize(
+    ("theme", "known", "dark_file"),
+    [("light", True, True), ("light", False, False), ("dark", False, True), ("dark", True, True)],
+)
+def test_cfp_mark_file_follows_its_ground(
+    wk_page: Page, theme: str, known: bool, dark_file: bool
+) -> None:
+    game = (_known if known else _game)(key="m", playoff="CFP first round")
+    _mount(wk_page, [game], theme=theme)
+    src = wk_page.locator(f"{_cell('m')} .cfp-mark img").get_attribute("src") or ""
+    assert src.endswith("cfp-national-championship.svg")
+    assert ("/dark/" in src) is dark_file
+
+
+def test_event_geometry_css_matches_js_and_tags_clear_the_next_sub_row(wk_page: Page) -> None:
+    """The two overlapping bowls stack in one row; each tag ends above the next sub-row's cell,
+    and the CSS sizes equal weekend.js's constants."""
+    games = [
+        _known(key="a", networkId="espn", networkName="ESPN", family="disney", event=_BOWL),
+        _known(
+            key="b",
+            networkId="espn",
+            networkName="ESPN",
+            family="disney",
+            kickoffMin=780,
+            event=_CFP_BOWL,
+            playoff="CFP quarterfinal",
+        ),
+    ]
+    _mount(wk_page, games)
+    sizes = wk_page.evaluate(
+        """async () => {
+          const W = await import('./modules/weekend.js');
+          const root = getComputedStyle(document.querySelector('#wk-host .wk-root'));
+          return [W.EVENT_CELL_EXTRA, W.EVENT_TAG_HANG,
+                  root.getPropertyValue('--wk-event-cell-h').trim(),
+                  root.getPropertyValue('--wk-event-hang').trim()];
+        }"""
+    )
+    assert sizes == [4, 8, "48px", "8px"]
+    boxes = wk_page.evaluate(
+        """() => ['a', 'b'].map((k) => {
+          const c = document.querySelector(`#wk-host [data-wk-id="g:${k}"]`);
+          const t = c.querySelector('.wk-event').getBoundingClientRect();
+          const r = c.getBoundingClientRect();
+          return {top: r.top, bottom: r.bottom, tagBottom: t.bottom,
+                  rowBottom: c.closest('.wk-lane').getBoundingClientRect().bottom};
+        })"""
+    )
+    first, second = sorted(boxes, key=lambda b: b["top"])
+    assert first["tagBottom"] < second["top"]
+    assert second["tagBottom"] <= second["rowBottom"]
+    assert first["tagBottom"] - first["bottom"] == 8
+
+
+def test_plain_cfp_day_keeps_the_regular_pitch(wk_page: Page) -> None:
+    _mount(wk_page, [_known(key="c", playoff="CFP first round")])
+    lane = wk_page.evaluate(
+        "() => document.querySelector('#wk-host .wk-lane').getBoundingClientRect().height"
+    )
+    assert lane == 44
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_phone_rows_carry_the_tag_and_the_cfp_mark(phone_page: Page, theme: str) -> None:
+    games = [
+        _known(key="b", event=_BOWL),
+        _known(key="c", kickoffMin=780, playoff="CFP first round"),
+        _known(key="q", kickoffMin=900, event=_CFP_BOWL, playoff="CFP quarterfinal"),
+    ]
+    _mount_phone(phone_page, games, theme=theme)
+    item = '#wk-host .wk-item[data-wk-id="g:{}"]'.format
+    assert phone_page.locator(f"{item('b')} .wk-event").inner_text() == "Harbor Bowl"
+    assert phone_page.locator(f"{item('b')} .cfp-mark").count() == 0
+    assert phone_page.locator(f"{item('c')} .wk-event").count() == 0
+    assert phone_page.locator(f"{item('c')} .cfp-mark img").count() == 1
+    assert phone_page.locator(f"{item('q')} .wk-event").inner_text() == "Summit Bowl"
+    assert phone_page.locator(f"{item('q')} .cfp-mark img").count() == 1
+    src = phone_page.locator(f"{item('c')} .cfp-mark img").get_attribute("src") or ""
+    assert ("/dark/" in src) is (theme == "dark")

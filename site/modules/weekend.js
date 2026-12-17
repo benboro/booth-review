@@ -41,10 +41,15 @@ import {
  * @property {boolean} past - the game is in a past week.
  */
 
-/** CFB grid rows (D-03, D-10), repo network ids. Everything else is streaming or compact. */
+/**
+ * CFB grid rows (D-03, D-10), repo network ids. Everything else is streaming or compact. TBS and
+ * truTV are rows because a TNT / TBS / truTV CFP simulcast can resolve to either (user
+ * 2026-12-17: every CFP game is on the timeline).
+ */
 export const WEEKEND_GRID_ROWS = Object.freeze([
   'abc', 'cbs', 'fox', 'nbc', 'espn', 'espn2', 'espnews', 'espnu', 'sec-network',
-  'acc-network', 'big-ten-network', 'fs1', 'cbs-sports-network', 'tnt', 'usa-network', 'cw',
+  'acc-network', 'big-ten-network', 'fs1', 'cbs-sports-network', 'tnt', 'tbs', 'trutv',
+  'usa-network', 'cw',
 ]);
 
 /**
@@ -77,6 +82,14 @@ const CFB_PREMIUM_ROWS = Object.freeze(['fox', 'abc', 'espn', 'nbc', 'cbs']);
 /** A cell plus a 1px gap, the same as the rule between network rows (user 2026-11-14). */
 const SUB_ROW_PITCH = 45;
 const CELL_HEIGHT = 44;
+/** A cell of a game at a bowl is 4px taller (its booth line clears the name tag), and its name
+ *  tag hangs 8px below it, so a day with one spaces every sub-row 12px further apart (user
+ *  2026-12-16 mockup: the tag straddles the cell's bottom edge). style.css reads the same two
+ *  sizes from `--wk-event-cell-h` (44 + 4) and `--wk-event-hang` on `.wk-root`; a render test
+ *  holds them equal. A CFP game away from a bowl has a plain 44px cell. */
+export const EVENT_CELL_EXTRA = 4;
+export const EVENT_TAG_HANG = 8;
+const EVENT_SUB_ROW_PITCH = SUB_ROW_PITCH + EVENT_CELL_EXTRA + EVENT_TAG_HANG;
 /** The sticky network column (UI-SPEC "Row header column: 96px wide"). */
 const ROW_HEAD_WIDTH = 96;
 /** Minutes after ET midnight at the next midnight: the last tick a stretched lane can show. */
@@ -261,9 +274,15 @@ function tickLabel(min) {
   return `${hour12} ${h < 12 ? 'am' : 'pm'}`;
 }
 
-/** Row height in px: sub-rows x 45 - 1, minimum 44 (UI-SPEC "Sub-row stacking", 1px gap). */
-export function rowHeight(subRows) {
-  return Math.max(CELL_HEIGHT, subRows * SUB_ROW_PITCH - (SUB_ROW_PITCH - CELL_HEIGHT));
+/**
+ * Row height in px: sub-rows x pitch - 1, minimum 44 (UI-SPEC "Sub-row stacking", 1px gap).
+ * At the event pitch the last sub-row keeps room for its hanging name tag.
+ * @param {number} subRows
+ * @param {number} [pitch] - the sub-row pitch, 45 or the event pitch.
+ * @returns {number}
+ */
+export function rowHeight(subRows, pitch = SUB_ROW_PITCH) {
+  return Math.max(CELL_HEIGHT, subRows * pitch - 1);
 }
 
 // ---- Packing ----
@@ -321,6 +340,7 @@ function precedenceIndex(ids) {
  *   axis: {start: number, end: number, ticks: {min: number, label: string}[]}|null,
  *   pxh: number,
  *   laneWidth: number,
+ *   subRowPitch: number,
  *   rows: {id: string, network: string, date: (string|null), dayStart: boolean, label: string,
  *          subRows: number, height: number,
  *          cells: {game: WeekendGame, subRow: number, left: number, width: number}[]}[],
@@ -353,6 +373,9 @@ export function buildDayModel(games, { sport, day, width }) {
       byRow.get(key).push(g);
     }
   }
+  // A day with a game at a bowl on the grid spaces every sub-row for the hanging name tags.
+  const subRowPitch = [...byRow.values()].some((gs) => gs.some((g) => g.event))
+    ? EVENT_SUB_ROW_PITCH : SUB_ROW_PITCH;
   const kickoffs = [...byRow.values()].flat().map((g) => g.kickoffMin);
   const range = axisRange(kickoffs, block);
   const pxh = range ? pxPerHour(width, (range.end - range.start) / 60) : 80;
@@ -402,7 +425,7 @@ export function buildDayModel(games, { sport, day, width }) {
       dayStart: allDays && (k === 0 || rowDate.get(ids[k - 1]) !== rowDate.get(id)),
       label: network === STREAMING_ROW ? 'Streaming' : (rowGames[0].networkName ?? network),
       subRows,
-      height: rowHeight(subRows),
+      height: rowHeight(subRows, subRowPitch),
       cells: placed.map(({ game, subRow }) => ({
         game,
         subRow,
@@ -419,7 +442,7 @@ export function buildDayModel(games, { sport, day, width }) {
       || cmpNum(idRank(a), idRank(b)) || a.home.localeCompare(b.home),
   );
   compact.sort((a, b) => cmpNum(a.kickoffMin, b.kickoffMin) || cmpNum(idRank(a), idRank(b)));
-  return { axis, pxh, laneWidth, rows, tba, compact };
+  return { axis, pxh, laneWidth, subRowPitch, rows, tba, compact };
 }
 
 // ---- Cell state, text, colour ----

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.10.0",
+  "schema_version": "2.11.0",
   "generated_at": "2026-01-01T00:00:00Z",
   "freshness": {
     "season": 2026,
@@ -1691,6 +1691,39 @@
       "5"
     ],
     "rivalry": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "game_type": [
+      "regular",
+      "regular",
+      "regular",
+      "regular",
+      "regular",
+      "regular",
+      "regular",
+      "regular",
+      "regular"
+    ],
+    "playoff_round": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "bowl": [
       null,
       null,
       null,

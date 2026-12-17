@@ -18,7 +18,7 @@ immediately, in parallel with Phase 3's real joins.
 `site-data.json` is **one versioned columnar JSON file** (D-13), not an array
 of per-telecast objects:
 
-- `schema_version` — the contract version (currently `"2.10.0"`). See
+- `schema_version` — the contract version (currently `"2.11.0"`). See
   Versioning below.
 - `generated_at` — ISO UTC time of the newest change to a collected input (the
   newest manifest entry whose content differs from the previous one for the same
@@ -93,7 +93,8 @@ the client, never in the data:
 Phase 18's This weekend tab. One list per display field, index-aligned like the other
 blocks: `season`, `date`, `kickoff`, `time_slot`, `away_team`, `home_team`, `neutral`,
 `away_rank`, `home_rank`, `network`, `outlets`, `crew`, `crew_source_url`,
-`crew_source_label`, `home_conference`, `away_conference`, `place`, `week`, `rivalry`. Each has the meaning of the same-named `telecasts` field, with these differences:
+`crew_source_label`, `home_conference`, `away_conference`, `place`, `week`, `rivalry`,
+`game_type`, `playoff_round`, `bowl`. Each has the meaning of the same-named `telecasts` field, with these differences:
 
 - A row is an unplayed FBS-involving game of the current season (regular season, or
   postseason in the Bowls week), in weeks up to and including the current weekend, that has no shipped telecast row (a game in
@@ -120,10 +121,15 @@ blocks: `season`, `date`, `kickoff`, `time_slot`, `away_team`, `home_team`, `neu
 - `kickoff` and `time_slot` are null together: a game with no time yet. When CFBD still
   lists a game at TBA but the week's Awful Announcing announcing-schedule post gives a
   clear ET time for it, that time fills `kickoff`; CFBD's own time always wins.
-- `week` is never null here: every row is a numbered regular-season week's game.
+- `week` is never null here: a numbered week's label, or `"B"` for a postseason game in the Bowls week.
 - `rivalry` follows the `telecasts.rivalry` rule (the first regular-season meeting of a
   curated rivalry's two teams in the season, resolved over every game of the season), so a
   rivalry game with no telecast row yet still carries its rivalry for This weekend.
+- `game_type`, `playoff_round` and `bowl` follow the `telecasts` rules, so a postseason game
+  with no telecast row yet still shows its bowl name tag and CFP mark on This weekend. Unlike
+  `telecasts`, a scheduled postseason game with no `data/reference/bowls.csv` row (or one
+  whose name is unknown) never fails the build: it ships a null `bowl`. A bowl named only by
+  scheduled games still lands in `lookups.bowls` and `lookups.bowl_franchises`.
 - `crew` is empty unless the user has imported an ESPN Press Room page whose booth names
   this game on the game's own CFBD network, in the ESPN family (18-13 F7). Then it lists
   that booth (main feed; the first name is play-by-play), and `crew_source_url` (the
@@ -345,7 +351,8 @@ Unrated rows carry the same display-only CFBD fields as rated rows (`excitement`
   `2.6.0 -> 2.7.0`: the `telecasts_scheduled` block, `lookups.weeks`, `freshness.weekend` and the per-game `week` label in all three blocks (Phase 18 This weekend tab; additive);
   `2.7.0 -> 2.8.0` added coverage `matched_crew_aa` (Phase 27 AA crews, review WR-05); minor bump, additive;
   `2.8.0 -> 2.9.0` added `telecasts_scheduled.rivalry` (This weekend rivalry icon), so a scheduled rivalry game is tagged like a telecast and `lookups.rivalries` counts scheduled games; minor bump, additive;
-  `2.9.0 -> 2.10.0` added `telecasts[_unrated].overtimes` (the Crews score column, 2026-11-11); minor bump, additive.
+  `2.9.0 -> 2.10.0` added `telecasts[_unrated].overtimes` (the Crews score column, 2026-11-11); minor bump, additive;
+  `2.10.0 -> 2.11.0` added `telecasts_scheduled.game_type`, `.playoff_round` and `.bowl` (This weekend bowl name tags and CFP marks, 2026-12-17), so `lookups.bowls` and `lookups.bowl_franchises` count scheduled postseason games; minor bump, additive.
 - **Removing a field, renaming a field, or changing a field's type**
   (including narrowing an enum) bumps the **major** version (`1.0.0` →
   `2.0.0`).
@@ -384,6 +391,8 @@ As of v1.4.0 telecast 3 (2021) carries a crew-source pair (a patched crew with n
 As of v2.0.0 there is no `pregame` column; the fixture's `home_spread` column is unchanged: `[-3.5, 7.0, -2.0, null, -1.0, -14.0, 5.5, -3.0, 6.5, -0.5, -2.5, 1.5]`. By telecast index: 0 home favorite won; 1 away favorite, home won (upset); 2 line but no final score; 3 no line; 4 home favorite won; 5 home favorite won; 6 away favorite, home won; 7 home favorite, away won; 8 away favorite won; 9 home favorite, away won; 10 tie (20-20); 11 away favorite won.
 
 As of v2.1.0 the two bowls belong to franchises `harbor-bowl` (latest name Harbor Bowl, former name Bayside Bowl: a renamed bowl) and `summit-bowl` (hosting the telecast 5 CFP semifinal); `Lakeshore Rivalry` (Northfield-Lakeview, article `"the"`) tags telecasts 0 and 4; `The Bridge Game` (Stonebridge-Maplecrest, article null) tags telecast 11, while telecast 3 between the same teams (2021-12-04, neutral) is null: it stands for a conference-championship rematch whose regular-season meeting was not rated. The two-season rename itself is exercised with synthetic games in tests/test_named_games.py and tests/test_build_site_data.py.
+
+As of v2.11.0 every fixture `telecasts_scheduled` row is `game_type` `"regular"` with a null `playoff_round` and `bowl`; the postseason case is exercised with synthetic games in tests.
 
 As of v2.9.0 every fixture `telecasts_scheduled.rivalry` is null (no scheduled game is a rivalry meeting); the tagged case is exercised with synthetic games in tests.
 

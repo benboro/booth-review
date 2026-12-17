@@ -51,3 +51,26 @@ export function titleGameMark() {
   img.decoding = 'async';
   return img;
 }
+
+/**
+ * The CFP football mark for a This weekend cell or phone row (user 2026-12-16: every CFP game
+ * carries the official CFP mark in its box). The caller picks the file by the ground the mark
+ * sits on, not the page theme: a deepened network fill with white text takes the dark-theme
+ * file (light laces) in both themes. The weekend view rebuilds on a theme flip, so this mark
+ * is not on the `title-mark` theme watch. Decorative; a failed load removes it.
+ * @param {{onDark: boolean, title: string}} opts
+ * @returns {HTMLImageElement}
+ */
+export function cfpMark({ onDark, title }) {
+  const img = document.createElement('img');
+  img.className = 'cfp-mark-img';
+  img.addEventListener('error', () => img.remove(), { once: true });
+  img.src = onDark ? DARK_FILE : FILE;
+  img.alt = '';
+  img.setAttribute('aria-hidden', 'true');
+  img.title = title;
+  img.setAttribute('width', String(WIDTH));
+  img.setAttribute('height', String(HEIGHT));
+  img.decoding = 'async';
+  return img;
+}

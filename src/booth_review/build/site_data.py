@@ -373,9 +373,10 @@ def build_site_data(
         raise VaultStateError(
             f"bowls.csv: {bowl_disagreements} row(s) disagree with the game's type (at_bowl)"
         )
+    # Scheduled postseason games count too (2.11.0), so a bowl only they name has its franchise.
     season_by_game = {
         int(row["game_id"]): int(row["season"])
-        for row in shipped_rows
+        for row in (*shipped_rows, *scheduled_rows)
         if row["game_type"] in _POSTSEASON_TYPES
     }
     bowls_no_franchise = 0
@@ -396,7 +397,8 @@ def build_site_data(
     # Keyed by official name, core name, and franchise, so two bowls that share
     # both names but belong to different franchises stay apart (04.9 D-07).
     bowl_triples: set[tuple[str, str, str]] = set()
-    for row in shipped_rows:
+    # 2.11.0: a scheduled postseason game names its bowl too (This weekend's bowl tag).
+    for row in (*shipped_rows, *scheduled_rows):
         if row["game_type"] not in _POSTSEASON_TYPES:
             continue
         found = bowl_entries.get(int(row["game_id"]))
@@ -875,6 +877,22 @@ def build_site_data(
         sched_rivalry = rivalry_resolution.by_game.get(int(row["game_id"]))
         scheduled_columns["rivalry"].append(
             rivalry_index[sched_rivalry] if sched_rivalry is not None else None
+        )
+        # 2.11.0: type, CFP round and bowl by the telecasts rule; a postseason game with no
+        # bowls.csv row (or an unnamed one) ships a null bowl, never a build failure.
+        scheduled_columns["game_type"].append(row["game_type"])
+        scheduled_columns["playoff_round"].append(row["playoff_round"])
+        sched_bowl = (
+            bowl_entries.get(int(row["game_id"])) if row["game_type"] in _POSTSEASON_TYPES else None
+        )
+        scheduled_columns["bowl"].append(
+            bowl_index[(sched_bowl.official_name, sched_bowl.core_name, sched_bowl.franchise)]
+            if sched_bowl is not None
+            and sched_bowl.at_bowl
+            and sched_bowl.official_name is not None
+            and sched_bowl.core_name is not None
+            and sched_bowl.franchise is not None
+            else None
         )
 
     # -- coverage: publisher_counts per (season, network), and per-season totals ------------

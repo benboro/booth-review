@@ -82,6 +82,9 @@ def _weekend_raw(fixture_raw: dict[str, Any], *, extra_tba: int = 0) -> dict[str
             "place": None,
             "week": "5",
             "rivalry": None,
+            "game_type": "regular",
+            "playoff_round": None,
+            "bowl": None,
         }
         assert row.keys() == sched.keys()
         for key, value in row.items():

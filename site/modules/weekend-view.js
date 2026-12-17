@@ -22,6 +22,7 @@ import {
 } from './weekend.js';
 import { makeCaretIcon, makeGameTypeIcon } from './icons.js';
 import { isRankedMatchup, rankBadge } from './rank-badge.js';
+import { cfpMark } from './title-mark.js';
 import { fillTableMatchup } from './matchup-wrap.js';
 import { networkMark } from './network.js';
 import { safeHref } from './panel-parts.js';
@@ -35,7 +36,6 @@ const RESIZE_DEBOUNCE_MS = 120;
 const TICK_MS = 60000;
 const ESPN_PRESS_ROOM = 'https://www.espnpressroom.com/';
 const ROW_HEAD_WIDTH = 96;
-const SUB_ROW_PITCH = 45;
 
 /** Small element helper: tag, class, text. */
 export function el(tag, cls, text) {
@@ -141,6 +141,8 @@ export function accessibleName(game, state, line, { withDay = false } = {}) {
   parts.push(crewSentence(game, state, line));
   if (isRankedMatchup(game)) parts.push('Both teams ranked.');
   if (game.rivalry) parts.push(`Rivalry: ${game.rivalry}.`);
+  if (game.event) parts.push(`${game.event.full}.`);
+  else if (game.playoff) parts.push(`${game.playoff}.`);
   return parts.join(' ');
 }
 
@@ -156,6 +158,38 @@ export function rivalryMark(name) {
   mark.title = `Rivalry: ${name}`;
   mark.setAttribute('aria-hidden', 'true');
   mark.append(makeGameTypeIcon('rivalry'));
+  return mark;
+}
+
+/**
+ * The name tag of a game played at a bowl (user 2026-12-16), CFP or not: the bowl's name on a
+ * rounded bronze tag. On the grid and strip it straddles the cell's bottom edge inside the
+ * cell's bronze frame; in a phone row it sits in flow under the booth line. Decorative: the
+ * item's accessible name already says the bowl, and the tag's title names it in full on hover.
+ * Text enters only via textContent.
+ * @param {{name: string, full: string}} event - a named bowl (`name` set)
+ * @returns {HTMLSpanElement}
+ */
+export function eventTag(event) {
+  const tag = el('span', 'wk-event');
+  tag.title = event.full;
+  tag.setAttribute('aria-hidden', 'true');
+  tag.append(el('span', 'wk-event-name', event.name));
+  return tag;
+}
+
+/**
+ * The CFP mark on a CFP game's cell or phone row (user 2026-12-16): the official CFP football
+ * mark in the corner slot the rivalry swords use (a CFP game is never a rivalry game, so the
+ * two never share it). `onDark` picks the light-laced file for a deepened network fill.
+ * @param {string} label - the round, e.g. "CFP first round"
+ * @param {boolean} onDark
+ * @returns {HTMLSpanElement}
+ */
+export function playoffMark(label, onDark) {
+  const mark = el('span', 'rv-mark cfp-mark');
+  mark.setAttribute('aria-hidden', 'true');
+  mark.append(cfpMark({ onDark, title: label }));
   return mark;
 }
 
@@ -184,7 +218,8 @@ export function buildCell(game, ctx, { tail = null, withDay = false } = {}) {
   const showDay = withDay && ctx.allDays && game.date != null;
   const day = showDay ? `${weekdayLabel(game.date)} ` : '';
   const when = game.kickoffMin == null ? 'Time TBA' : clock12(game.kickoffMin);
-  btn.title = `${day}${when}, ${matchup}, ${line.text}`;
+  const named = game.event?.full ?? game.playoff;
+  btn.title = `${day}${when}, ${matchup}, ${line.text}${named ? `, ${named}` : ''}`;
 
   const l1 = el('span', 'wk-line wk-line1');
   const matchEl = el('span', 'wk-match', matchup);
@@ -217,6 +252,19 @@ export function buildCell(game, ctx, { tail = null, withDay = false } = {}) {
   if (game.rivalry) {
     btn.classList.add('rv-has');
     btn.append(rivalryMark(game.rivalry));
+  }
+  // A CFP game: the CFP mark in the swords' slot (the rv-has layout hook makes its room). A
+  // known crew's cell is a deepened fill with white text in both themes.
+  if (game.playoff) {
+    btn.classList.add('rv-has');
+    const onDark = game.networkId != null && state === 'known' ? true : ctx.theme === 'dark';
+    btn.append(playoffMark(game.playoff, onDark));
+  }
+  // A game at a bowl (CFP or not): a bronze frame over any gold lead frame, and its name tag on
+  // the bottom edge once the bowl has a name (the frame is the cell's ::after; style.css).
+  if (game.event) {
+    btn.classList.add('wk-cell--event');
+    if (game.event.name) btn.append(eventTag(game.event));
   }
 
   if (game.networkId == null) {
@@ -454,7 +502,7 @@ export function buildCompactTable(ctx) {
   section.append(el('h3', 'wk-compact-title', 'ESPN+ and regional'));
   const table = el('table', 'games-table wk-compact-table');
   const headRow = el('tr');
-  for (const label of ['Time', 'Game', 'Network', 'Booth']) {
+  for (const label of ['Date', 'Time', 'Game', 'Network', 'Booth']) {
     const th = el('th', null, label);
     th.scope = 'col';
     headRow.append(th);
@@ -479,6 +527,7 @@ export function buildCompactTable(ctx) {
     const gameTd = el('td', 'wk-c-game');
     fillTableMatchup(gameTd, compactMatchup(g), isRankedMatchup(g) ? rankBadge({ hidden: true }) : null);
     tr.append(
+      el('td', 'wk-c-date', dayLabel(g.date)),
       el('td', 'wk-c-time', g.kickoffMin == null ? 'Time TBA' : clock12(g.kickoffMin)),
       gameTd,
       net,
@@ -590,7 +639,7 @@ function buildRow(row, ctx, lanes) {
   for (const c of row.cells) {
     const cell = buildCell(c.game, ctx, { tail: row.network === 'streaming' ? c.game.networkName : null });
     cell.style.left = `${c.left}px`;
-    cell.style.top = `${c.subRow * SUB_ROW_PITCH}px`;
+    cell.style.top = `${c.subRow * ctx.dayModel.subRowPitch}px`;
     cell.style.width = `${c.width}px`;
     cell.dataset.left = String(c.left);
     applyPick(cell, c.game, ctx, faded);
@@ -600,6 +649,7 @@ function buildRow(row, ctx, lanes) {
       under.style.left = cell.style.left;
       under.style.top = cell.style.top;
       under.style.width = cell.style.width;
+      if (c.game.event) under.classList.add('wk-underlay--event');
       lane.append(under);
     }
     lane.append(cell);

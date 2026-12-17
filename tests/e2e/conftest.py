@@ -371,6 +371,9 @@ def weekend_map_raw(fixture_raw: dict[str, Any]) -> dict[str, Any]:
             "place": place,
             "week": "5",
             "rivalry": None,
+            "game_type": "regular",
+            "playoff_round": None,
+            "bowl": None,
         }
         assert row.keys() == sched.keys()
         for key, value in row.items():

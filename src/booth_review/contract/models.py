@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from booth_review.sources.second_rows import SECOND_SOURCE_HOSTS, host_matches
 
-SCHEMA_VERSION = "2.10.0"
+SCHEMA_VERSION = "2.11.0"
 
 _S506_HOST = "506sports.com"
 
@@ -435,6 +435,12 @@ class ScheduledColumns(BaseModel):
     # Index into lookups.rivalries, by the same rule as telecasts.rivalry (04.9 D-13): the
     # first regular-season meeting of a curated rivalry's two teams in the season.
     rivalry: list[int | None]
+    # 2.11.0: the game's type and CFP round, and its bowl (index into lookups.bowls, by the
+    # telecasts.bowl rule), so a postseason game with no telecast row yet still shows its bowl
+    # name tag and CFP mark on This weekend.
+    game_type: list[Literal["regular", "bowl", "playoff"]]
+    playoff_round: list[Literal["first_round", "quarterfinal", "semifinal", "championship"] | None]
+    bowl: list[int | None]
 
 
 class CoverageRow(BaseModel):
@@ -466,7 +472,7 @@ class CoverageRow(BaseModel):
 class SiteData(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
-    schema_version: Literal["2.10.0"]
+    schema_version: Literal["2.11.0"]
     generated_at: str
     freshness: Freshness
     lookups: Lookups
@@ -647,6 +653,18 @@ class SiteData(BaseModel):
                         f"telecasts_scheduled.rivalry[{i}]: teams do not match the rivalry"
                     )
                 referenced_rivalries.add(sched_rivalry)
+            if sc.playoff_round[i] is not None and sc.game_type[i] != "playoff":
+                raise ValueError(
+                    f"telecasts_scheduled.playoff_round[{i}]: set on a non-playoff game"
+                )
+            sched_bowl = sc.bowl[i]
+            if sched_bowl is not None:
+                if not 0 <= sched_bowl < len(self.lookups.bowls):
+                    raise ValueError(f"telecasts_scheduled.bowl[{i}]: bowl index out of range")
+                if sc.game_type[i] == "regular":
+                    raise ValueError(f"telecasts_scheduled.bowl[{i}]: set on a regular game")
+            if sched_rivalry is not None and sc.game_type[i] != "regular":
+                raise ValueError(f"telecasts_scheduled.rivalry[{i}]: set on a non-regular game")
             sched_place = sc.place[i]
             if sched_place is not None:
                 if not 0 <= sched_place < len(self.lookups.venues):

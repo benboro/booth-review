@@ -10,7 +10,7 @@
 
 import {
   accessibleName, applyPick, buildFreshLine, buildSourceLine, buildStampLine, clock12, el,
-  mountWeekend, rivalryMark,
+  eventTag, mountWeekend, playoffMark, rivalryMark,
 } from './weekend-view.js';
 import { makeCaretIcon } from './icons.js';
 import { isRankedMatchup, rankBadge } from './rank-badge.js';
@@ -74,7 +74,16 @@ function item(game, ctx, { showTime = false } = {}) {
     btn.classList.add('rv-has');
     (isRankedMatchup(game) ? l2 : mu).append(rivalryMark(game.rivalry));
   }
+  // The CFP mark takes the same slot (a CFP game is never a rivalry game); a phone row sits on
+  // the page, so the mark follows the theme.
+  if (game.playoff) {
+    btn.classList.add('rv-has');
+    (isRankedMatchup(game) ? l2 : mu).append(playoffMark(game.playoff, ctx.theme === 'dark'));
+  }
   text.append(mu, l2);
+  // A named bowl's tag (CFP or not), in flow under the booth line (the grid's straddles the
+  // edge). The phone row has no bronze frame: its 4px family edge already frames it.
+  if (game.event?.name) text.append(eventTag(game.event));
   btn.append(mark, text);
   btn.addEventListener('click', () => ctx.open(game, btn));
   applyPick(btn, game, ctx, ctx.rowFaded([game]));
