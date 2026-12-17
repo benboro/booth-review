@@ -59,6 +59,7 @@ from booth_review.errors import BowlCrosswalkError, ReferenceTableError, VaultSt
 from booth_review.flags.era import load_eras
 from booth_review.flags.events import load_event_flags
 from booth_review.resolve.headline import is_usable_value
+from booth_review.resolve.names import normalize_team
 from booth_review.resolve.networks import (
     check_network_rarity,
     load_network_rarity,
@@ -232,8 +233,6 @@ def _cfp_slot_rows(
             "kickoff_et": slot.kickoff_et,
             "neutral_site": True,
             "venue_id": slot.venue_id,
-            "home_rank": None,
-            "away_rank": None,
             "game_type": "playoff",
             "playoff_round": slot.playoff_round,
             "network_id": slot.network_id,
@@ -245,6 +244,10 @@ def _cfp_slot_rows(
             team = getattr(slot, f"{side}_team")
             conference, classification = side_info.get(team, (None, None)) if team else (None, None)
             row[f"{side}_team"] = team
+            # A placed seed takes its rank in the poll CFBD's postseason games take.
+            row[f"{side}_rank"] = (
+                schedule.postseason_ranks.get(normalize_team(team)) if team else None
+            )
             row[f"{side}_conference"] = conference
             row[f"{side}_classification"] = classification
         rows.append(row)

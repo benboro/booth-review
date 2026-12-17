@@ -22,11 +22,12 @@ from booth_review.build.games import (
     POLL_PREFERENCE,
     RANK_WEEK_OFFSET,
     build_games_frame,
+    postseason_ranks,
     rank_alignment,
 )
 from booth_review.build.sources import SeasonSources, load_all_sources
 from booth_review.config import DataPaths
-from booth_review.resolve.names import to_et_date
+from booth_review.resolve.names import normalize_team, to_et_date
 from booth_review.sources.cfbd.parser import (
     CfbdGame,
     CfbdPoll,
@@ -357,6 +358,17 @@ def test_postseason_game_uses_latest_regular_week_not_the_final_poll(
     assert row["home_rank"] == 2
     assert row["away_rank"] == 4
     assert row["rank_poll"] == "Playoff Committee Rankings"
+
+
+def test_postseason_ranks_are_the_poll_postseason_games_take(build_vault: DataPaths) -> None:
+    """A team placed in a CFP slot CFBD does not list yet takes the same rank its postseason
+    game would: week 15's committee ranking, never the final AP poll."""
+    (sources,) = load_all_sources(build_vault, seasons=[2025])
+    frame = build_games_frame([sources])
+    row = frame.filter(frame["game_id"] == 500007).row(0, named=True)
+    ranks = postseason_ranks(sources)
+    assert ranks[normalize_team(row["home_team"])] == row["home_rank"] == 2
+    assert ranks[normalize_team(row["away_team"])] == row["away_rank"] == 4
 
 
 # -- game_type / playoff_round (D-17) ------------------------------------------------------
