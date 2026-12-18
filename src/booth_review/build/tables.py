@@ -61,7 +61,7 @@ from booth_review.build.crew_overrides import (
     no_506_crew_counts,
     unmatched_506_keys,
 )
-from booth_review.build.games import build_games_frame
+from booth_review.build.games import build_games_frame, postseason_ranks
 from booth_review.build.io import write_parquet_atomic, write_review_csv
 from booth_review.build.people_links import (
     NEW_NAME_COLUMNS,
@@ -349,9 +349,10 @@ def _schedule_inputs(
     if not with_games:
         return ScheduleInputs()
     newest = max(with_games, key=lambda s: s.season)
-    return build_schedule_inputs(
+    inputs = build_schedule_inputs(
         paths, newest.season, newest.games, newest.media, networks, primary_overrides
     )
+    return replace(inputs, postseason_ranks=postseason_ranks(newest))
 
 
 def assemble_tables(

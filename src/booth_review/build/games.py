@@ -135,6 +135,16 @@ def _latest_regular_week_with_rankings(
     return max(regular_weeks) if regular_weeks else None
 
 
+def postseason_ranks(season_sources: SeasonSources) -> dict[str, int]:
+    """normalize_team(school) -> rank in the poll every postseason game of the season takes
+    (the latest regular week's, by POLL_PREFERENCE), for a team placed in a CFP game CFBD
+    does not list yet (cfp_slots.py). Empty before any poll."""
+    by_week = _build_rank_index([season_sources]).get(season_sources.season, {})
+    latest = _latest_regular_week_with_rankings(by_week)
+    entry = by_week.get(("regular", latest)) if latest is not None else None
+    return dict(entry[0]) if entry is not None else {}
+
+
 def _ranks_for_game(
     game: CfbdGame, by_week: dict[tuple[str, int], tuple[dict[str, int], str]]
 ) -> tuple[int | None, int | None, str | None]:

@@ -58,6 +58,9 @@ class ScheduleInputs:
     # CFBD game id -> Awful Announcing's listed kickoff (ET ISO) for a game with no
     # telecast whose CFBD time is still TBA; CFBD's own time always wins.
     kickoffs: dict[int, str] = field(default_factory=dict)
+    # normalize_team(school) -> rank in the poll postseason games take (games.postseason_ranks),
+    # for a team placed in a CFP slot CFBD does not list yet.
+    postseason_ranks: dict[str, int] = field(default_factory=dict)
 
 
 def _fbs_regular(games: Iterable[CfbdGame], season: int) -> list[CfbdGame]:

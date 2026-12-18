@@ -136,7 +136,8 @@ blocks: `season`, `date`, `kickoff`, `time_slot`, `away_team`, `home_team`, `neu
   row per game: date, ET kickoff, network and outlets, CFBD venue id, bowl names, any seed
   already placed, and a booth once a network names one, each cited to its public page) ships
   here from the Bowls week on, with `game_type` `"playoff"`, its `playoff_round`, its bowl and
-  `place`, `neutral` true and null ranks. A side already placed carries its team and its CFBD
+  `place`, and `neutral` true. A side already placed carries its team, its rank in the poll
+  CFBD's postseason games take (the latest regular week's), and its CFBD
   conference. A slot stops shipping once CFBD lists a playoff game of the same season and
   round at the same venue. The Bowls week's `end` in `lookups.weeks` runs to the Sunday after
   the last slot, so the week holds them all. Two TBD rows on one date are told apart by

@@ -34,6 +34,7 @@ from booth_review.build.weekend import ScheduleInputs, week_labels, week_refs
 from booth_review.config import DataPaths
 from booth_review.contract.models import SITE_DATA_FIELDS, validate_site_data
 from booth_review.errors import ReferenceTableError
+from booth_review.resolve.names import normalize_team
 from booth_review.sources.cfbd.parser import CfbdGame
 
 _GENERATED_AT = datetime(2026, 9, 27, 12, 0, 0, tzinfo=UTC)
@@ -2585,6 +2586,7 @@ def _scheduled_site(
     crews: dict[int, ScheduledCrew] | None = None,
     kickoffs: dict[int, str] | None = None,
     bowl_crosswalk: Literal["strict", "lenient"] = "strict",
+    postseason_ranks: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     rows = [_sched_row(g, **(row_overrides or {}).get(g.id, {})) for g in cfbd_games]
     frame = pl.concat([base.games, _games_frame(rows)], how="vertical_relaxed")
@@ -2604,6 +2606,7 @@ def _scheduled_site(
         network_unmapped=1,
         crews=crews or {},
         kickoffs=kickoffs or {},
+        postseason_ranks=postseason_ranks or {},
         stamps={
             "5": {
                 "schedule_updated_at": "2026-09-26T10:00:00Z",
@@ -2823,6 +2826,7 @@ def test_announced_cfp_games_ship_with_tbd_sides_until_cfbd_lists_them(
         reference,
         rows,
         generated_at=datetime(2026, 12, 16, 12, tzinfo=UTC),
+        postseason_ranks={normalize_team("Sched Home 102"): 2},
     )
     block = payload["telecasts_scheduled"]
     lookups = payload["lookups"]
@@ -2830,6 +2834,8 @@ def test_announced_cfp_games_ship_with_tbd_sides_until_cfbd_lists_them(
     assert len(slots) == 2
     quarter, title = slots
     assert lookups["teams"][block["home_team"][quarter]]["name"] == "Sched Home 102"
+    # A placed seed takes its rank in the poll postseason games take; a TBD side has none.
+    assert (block["home_rank"][quarter], block["away_rank"][quarter]) == (2, None)
     assert block["date"][quarter] == "2026-12-30"
     assert block["kickoff"][quarter] == "2026-12-30T19:30:00-05:00"
     assert block["time_slot"][quarter] == "prime"
@@ -2842,6 +2848,7 @@ def test_announced_cfp_games_ship_with_tbd_sides_until_cfbd_lists_them(
     assert block["crew"][quarter] == []
     assert block["home_conference"][quarter] is not None
     assert block["home_team"][title] is None
+    assert (block["home_rank"][title], block["away_rank"][title]) == (None, None)
     assert block["playoff_round"][title] == "championship"
     assert block["bowl"][title] is None
     people = lookups["people"]
