@@ -21,7 +21,7 @@ import {
   boothLine, cellState, dayLabel, matchupSides, stripCollapsedByDefault, weekdayLabel,
 } from './weekend.js';
 
-function item(game, ctx, { showTime = false } = {}) {
+function item(game, ctx, { showTime = false, byDate = false } = {}) {
   const state = cellState(game, ctx.nowWall);
   const line = boothLine(game, state);
   const btn = el('button', 'wk-item');
@@ -46,7 +46,7 @@ function item(game, ctx, { showTime = false } = {}) {
   const text = el('span', 'wk-item-text');
   let when = game.kickoffMin == null ? 'Time TBA' : clock12(game.kickoffMin);
   // A whole-week page names the day outside its day-and-kickoff groups (the strip).
-  if (ctx.allDays && game.date != null) when = `${weekdayLabel(game.date)} ${when}`;
+  if (ctx.allDays && !byDate && game.date != null) when = `${weekdayLabel(game.date)} ${when}`;
   const l1 = el('span', 'wk-item-l1');
   const sides = matchupSides(game);
   fillWrappingMatchup(l1, showTime ? { ...sides, away: `${when} ${sides.away}` } : sides);
@@ -100,7 +100,10 @@ function kickoffGroups(ctx) {
   for (const row of ctx.dayModel.rows) for (const c of row.cells) games.push({ g: c.game, row: row.id });
   // A whole-week page (the NFL) groups by date and kickoff, so Thursday's and Monday's night
   // games never share a group, and names the day in each title.
-  const keyOf = (g) => (ctx.allDays ? `${g.date ?? '9999'}|${String(g.kickoffMin).padStart(4, '0')}` : g.kickoffMin);
+  // The CFB bowls week (user 2026-12-19) groups by date alone: one date heading, every game of
+  // that day under it in kickoff order, each row carrying its own time.
+  const byDate = ctx.allDays && games.every(({ g }) => g.sport === 'cfb');
+  const keyOf = (g) => (byDate ? g.date ?? '9999' : ctx.allDays ? `${g.date ?? '9999'}|${String(g.kickoffMin).padStart(4, '0')}` : g.kickoffMin);
   const byTime = new Map();
   for (const { g, row } of games) {
     const key = keyOf(g);
@@ -111,14 +114,18 @@ function kickoffGroups(ctx) {
   const order = (a, b) => (ctx.allDays ? (a < b ? -1 : Number(a > b)) : a - b);
   return [...byTime.keys()].sort(order).map((key) => {
     const { date, min, list: entries } = byTime.get(key);
-    const list = entries.sort((a, b) => a.k - b.k || rank(a.g) - rank(b.g)
-      || a.g.home.localeCompare(b.g.home));
+    const list = byDate
+      ? entries.sort((a, b) => (a.g.kickoffMin ?? 0) - (b.g.kickoffMin ?? 0) || a.k - b.k
+        || rank(a.g) - rank(b.g) || a.g.home.localeCompare(b.g.home))
+      : entries.sort((a, b) => a.k - b.k || rank(a.g) - rank(b.g)
+        || a.g.home.localeCompare(b.g.home));
     const section = el('section', 'wk-group');
     section.dataset.time = String(min);
     if (ctx.allDays && date != null) section.dataset.date = date;
-    const title = ctx.allDays && date != null ? `${dayLabel(date)}, ${clock12(min)}` : clock12(min);
+    const title = byDate && date != null ? dayLabel(date)
+      : ctx.allDays && date != null ? `${dayLabel(date)}, ${clock12(min)}` : clock12(min);
     section.append(groupTitle(title));
-    for (const { g } of list) section.append(item(g, ctx));
+    for (const { g } of list) section.append(item(g, ctx, { showTime: byDate, byDate }));
     return section;
   });
 }
