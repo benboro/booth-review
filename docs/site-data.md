@@ -205,7 +205,7 @@ describes when the value is `null` instead of coerced to a placeholder like
 | `combined_feeds` | int \| null, `>= 2` when set | null unless this figure combines viewers across feeds (D-08) | SITE-04 |
 | `crew` | list of `{person, role, feed}` | empty list when no crew is known; each entry's `person` is an index into `lookups.people` | SITE-04, SITE-07, SITE-10 |
 | `game_type` | `"regular"` \| `"bowl"` \| `"playoff"` | never null | SITE-21, SITE-24, SITE-25 |
-| `playoff_round` | `"first_round"` \| `"quarterfinal"` \| `"semifinal"` \| `"championship"` \| null | null unless `game_type` is `"playoff"`, in which case it holds the CFP round when CFBD's own `playoff.round` value is one of these four; an unrecognized round string is also null | SITE-24, SITE-25 |
+| `playoff_round` | `"first_round"` \| `"quarterfinal"` \| `"semifinal"` \| `"championship"` \| null | null unless `game_type` is `"playoff"`, in which case it holds the CFP round when CFBD's own `playoff.round` value (or, while CFBD leaves its `playoff` object empty, the round its game notes name) is one of these four; an unrecognized round string is also null | SITE-24, SITE-25 |
 | `home_conference` | int \| null, index into `lookups.conferences` | null when CFBD reports no conference for the home side (e.g. some FCS opponents) | SITE-21, SITE-25 |
 | `away_conference` | int \| null, index into `lookups.conferences` | null when CFBD reports no conference for the away side | SITE-21, SITE-25 |
 | `bowl` | int \| null, index into `lookups.bowls` | non-null only for a game played at a named bowl; never set on a regular-season game; display name only, the raw CFBD note never ships | SITE-30 |

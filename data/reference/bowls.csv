@@ -482,6 +482,10 @@ cfbd_game_id,official_name,core_name,at_bowl,franchise
 401874296,,,false,
 401874297,,,false,
 401874298,,,false,
+401874299,Vrbo Fiesta Bowl,Fiesta Bowl,true,fiesta-bowl
+401874320,Goodyear Cotton Bowl Classic,Cotton Bowl Classic,true,cotton-bowl
+401874321,Rose Bowl Game Presented by Prudential,Rose Bowl,true,rose-bowl
+401874342,Chick-fil-A Peach Bowl,Peach Bowl,true,peach-bowl
 401874395,AutoZone Liberty Bowl,Liberty Bowl,true,liberty-bowl
 401874396,Old El Paso Sun Bowl,Sun Bowl,true,sun-bowl
 401874403,IS4S Salute to Veterans Bowl,Salute to Veterans Bowl,true,camellia-bowl
