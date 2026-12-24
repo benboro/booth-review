@@ -9,11 +9,24 @@ Parsing /info stays in transport/budget.parse_info (plan 01-05).
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from booth_review.errors import ParseError
+
+# A CFP game's notes as CFBD writes them ("College Football Playoff Quarterfinal at the ...",
+# "CFP National Championship ..."), and the `playoff.round` value each round stands for.
+_CFP_NOTES_ROUNDS = {
+    "first round": "first_round",
+    "quarterfinal": "quarterfinal",
+    "semifinal": "semifinal",
+    "national championship": "championship",
+}
+_CFP_NOTES = re.compile(
+    rf"(?:College Football Playoff|CFP) ({'|'.join(_CFP_NOTES_ROUNDS)})\b", re.IGNORECASE
+)
 
 
 def _require(obj: dict[str, Any], key: str, *, kind: str) -> Any:
@@ -116,6 +129,26 @@ def _overtimes(row: dict[str, Any]) -> int | None:
     return len(home) - 4
 
 
+def _cfp_round(row: dict[str, Any]) -> tuple[bool, str | None]:
+    """(is_cfp, playoff_round) for one /games row.
+
+    CFBD's `playoff` object is non-null only for CFP games and wins when present. CFBD can
+    list a CFP game before filling it (the 2026 quarterfinals, 2026-12-23), so a postseason
+    game without one takes its round from the start of its notes ("College Football Playoff
+    Quarterfinal at the ...").
+    """
+    playoff = row.get("playoff")
+    if isinstance(playoff, dict):
+        playoff_round = playoff.get("round")
+        return True, playoff_round if isinstance(playoff_round, str) else None
+    notes = row.get("notes")
+    if row.get("seasonType") == "postseason" and isinstance(notes, str):
+        match = _CFP_NOTES.match(notes)
+        if match is not None:
+            return True, _CFP_NOTES_ROUNDS[match.group(1).lower()]
+    return False, None
+
+
 def parse_games(content: bytes) -> list[CfbdGame]:
     rows = _load_list(content, kind="games")
     games: list[CfbdGame] = []
@@ -126,13 +159,7 @@ def parse_games(content: bytes) -> list[CfbdGame]:
         _require(row, "homeTeam", kind="game")
         _require(row, "awayTeam", kind="game")
         start_date_raw = _require(row, "startDate", kind="game")
-        # Source: the CFBD /games "playoff" object, non-null only for CFP
-        # games (competition="cfp"); VERIFIED against the real vault this
-        # session (booth-review, phase 04.1 research).
-        playoff = row.get("playoff")
-        is_cfp = isinstance(playoff, dict)
-        playoff_round_raw = playoff.get("round") if isinstance(playoff, dict) else None
-        playoff_round = playoff_round_raw if isinstance(playoff_round_raw, str) else None
+        is_cfp, playoff_round = _cfp_round(row)
         games.append(
             CfbdGame(
                 id=row["id"],

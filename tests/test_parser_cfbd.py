@@ -103,6 +103,42 @@ def test_parse_games_no_playoff_key_parses_to_not_cfp() -> None:
     assert games[0].playoff_round is None
 
 
+@pytest.mark.parametrize(
+    ("notes", "expected"),
+    [
+        ("College Football Playoff First Round Game", "first_round"),
+        ("College Football Playoff Quarterfinal at the Acme Lakeside Bowl", "quarterfinal"),
+        ("College Football Playoff Semifinal at the Acme Lakeside Bowl", "semifinal"),
+        ("College Football Playoff National Championship Presented by Acme", "championship"),
+        ("CFP National Championship pres. by Acme", "championship"),
+        ("Acme Lakeside Bowl", None),
+        ("FCS Championship Quarterfinal", None),
+        (None, None),
+    ],
+)
+def test_parse_games_empty_playoff_takes_the_round_from_postseason_notes(
+    notes: str | None, expected: str | None
+) -> None:
+    # CFBD listed the 2026 quarterfinals with teams and notes but a null playoff object.
+    data = json.loads((FIXTURES / "games.json").read_bytes())
+    row = {**data[0], "playoff": None, "notes": notes, "seasonType": "postseason"}
+    regular = {**row, "seasonType": "regular"}
+    games = parse_games(json.dumps([row, regular]).encode())
+    assert [(g.is_cfp, g.playoff_round) for g in games] == [
+        (expected is not None, expected),
+        (False, None),
+    ]
+
+
+def test_parse_games_playoff_object_wins_over_notes() -> None:
+    data = json.loads((FIXTURES / "games.json").read_bytes())
+    playoff_row = next(row for row in data if row["id"] == 401520004)
+    playoff_row["notes"] = "College Football Playoff Quarterfinal at the Acme Lakeside Bowl"
+    playoff_row["seasonType"] = "postseason"
+    (game,) = parse_games(json.dumps([playoff_row]).encode())
+    assert game.playoff_round == "semifinal"
+
+
 def test_parse_games_playoff_missing_round_is_cfp_with_null_round() -> None:
     data = json.loads((FIXTURES / "games.json").read_bytes())
     playoff_row = next(row for row in data if row["id"] == 401520004)
