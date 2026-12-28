@@ -27,6 +27,7 @@ a duplicate. Errors are count-only; nothing here fetches or executes anything.
 
 from __future__ import annotations
 
+import functools
 import re
 from datetime import UTC, date, datetime
 from html.parser import HTMLParser
@@ -164,11 +165,19 @@ def published_utc(stamp: str | None) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def post_url_from_html(html: str) -> str | None:
-    """The post's canonical URL (``link rel=canonical``, else ``og:url``)."""
+@functools.lru_cache(maxsize=1)
+def _parsed(html: str) -> _PostParser:
+    """One parse pass per post: the build asks for a post's URL and then its
+    rows, and each used to walk the whole page (about 260 KB) again."""
     parser = _PostParser()
     parser.feed(html)
     parser.close()
+    return parser
+
+
+def post_url_from_html(html: str) -> str | None:
+    """The post's canonical URL (``link rel=canonical``, else ``og:url``)."""
+    parser = _parsed(html)
     return parser.canonical or parser.og_url
 
 
@@ -202,9 +211,7 @@ def parse_post(html: str, *, url: str, season: int) -> ParsedPost:
     if not host_matches("tvrg", url):
         raise TvrgParseError("tvrg post URL is not https on the source's host")
     slug = post_slug(url)
-    parser = _PostParser()
-    parser.feed(html)
-    parser.close()
+    parser = _parsed(html)
     title = " ".join("".join(parser.title_parts).split())
     air_date: date | None = title_date(title)
     rank = air_date.toordinal() if air_date is not None else 0
