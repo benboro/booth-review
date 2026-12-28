@@ -24,7 +24,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
-      - run: uv run pytest
+      - run: uv run pytest -n 4
       # The site's CFBD key-leak guard only greps when a key is configured.
       # CI holds no real key (and never gets one as a secret), so this step
       # sets a synthetic canary instead: any build path that read the
