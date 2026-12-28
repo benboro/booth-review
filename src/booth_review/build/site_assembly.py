@@ -633,13 +633,29 @@ def _copy_allowed(relative: Path) -> bool:
     return len(relative.parts) > 1 and (relative.parts[0], relative.suffix) in FOLDER_COPY_SUFFIXES
 
 
+# A quoted string (kept, whatever it holds) or a comment. The strings come first so that a
+# "/*" inside one never starts a comment.
+_CSS_STRING_OR_COMMENT_RE = re.compile(
+    r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|/\*.*?\*/""", re.DOTALL
+)
+
+
+def strip_css_comments(css: str) -> str:
+    """`css` without its comments and the blank lines they leave. The rules are untouched."""
+    bare = _CSS_STRING_OR_COMMENT_RE.sub(
+        lambda m: "" if m.group().startswith("/*") else m.group(), css
+    )
+    return re.sub(r"\n\s*\n", "\n", bare).lstrip()
+
+
 def _copy_site_source(
     site_src: Path, out_dir: Path, *, sports: frozenset[str] | None = None
 ) -> list[str]:
     """Copy every non-dotfile under `site_src` whose suffix is in
     COPY_SUFFIXES (or, in its top-level folder, FOLDER_COPY_SUFFIXES) into
     `out_dir`, preserving relative paths (the allowlists also block any CSV/data
-    dump from ever reaching dist/site, T-04-14).
+    dump from ever reaching dist/site, T-04-14). Stylesheets ship without their
+    comments, which are about a third of the source file.
     """
     copied: list[str] = []
     for path in sorted(site_src.rglob("*")):
@@ -656,7 +672,10 @@ def _copy_site_source(
             continue
         dest = out_dir / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, dest)
+        if path.suffix == ".css":
+            dest.write_bytes(strip_css_comments(path.read_text(encoding="utf-8")).encode("utf-8"))
+        else:
+            shutil.copy2(path, dest)
         copied.append(relative.as_posix())
     return copied
 
