@@ -144,6 +144,9 @@ class ManifestEntry:
         return json.dumps(payload, sort_keys=True)
 
 
+_PARSED_MANIFESTS: dict[Path, tuple[tuple[int, int], list[dict[str, Any]]]] = {}
+
+
 class Manifest:
     """Append-only JSONL manifest at data/vault/ledger/requests.jsonl."""
 
@@ -159,13 +162,21 @@ class Manifest:
             fh.write(entry.to_json() + "\n")
 
     def entries(self) -> Iterator[dict[str, Any]]:
+        """Every manifest line, parsed. A build reads the manifest several times,
+        so the parsed lines are kept until the file's size or modified time
+        changes; each caller gets its own copy of every line."""
         if not self._path.is_file():
             return
-        with self._path.open(encoding="utf-8") as fh:
-            for line in fh:
-                stripped = line.strip()
-                if stripped:
-                    yield json.loads(stripped)
+        stat = self._path.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        cached = _PARSED_MANIFESTS.get(self._path)
+        if cached is None or cached[0] != key:
+            with self._path.open(encoding="utf-8") as fh:
+                parsed = [json.loads(line) for line in fh if line.strip()]
+            cached = (key, parsed)
+            _PARSED_MANIFESTS[self._path] = cached
+        for entry in cached[1]:
+            yield dict(entry)
 
     def latest_validators(self, url: str) -> Validators | None:
         """The most recent successful (written) entry's etag/last_modified for `url`.
