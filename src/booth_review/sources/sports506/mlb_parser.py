@@ -293,7 +293,10 @@ def _parse_block(
 
 def discover_mlb_season_labels(content: bytes) -> tuple[str, ...]:
     """Week and round labels the page's season nav links to, in order."""
-    soup = _soup(content)
+    return _season_labels(_soup(content))
+
+
+def _season_labels(soup: BeautifulSoup) -> tuple[str, ...]:
     weeks: set[int] = set()
     rounds: set[str] = set()
     for link in soup.find_all("a", href=True):
@@ -315,7 +318,7 @@ def parse_mlb_page(content: bytes, *, season: int, label: str) -> MlbPage:
     """Parse one saved MLB page; raises ParseError on an unrecognized layout."""
     soup = _soup(content)
     layout = _detect(soup)
-    labels = discover_mlb_season_labels(content)
+    labels = _season_labels(soup)
     if layout == "map":
         return MlbPage("map", (), (), labels)
     if layout != "cgame":

@@ -404,9 +404,16 @@ def _attach_round_telecasts(
 
 
 def build_mlb_games(
-    inputs: MlbInputs, ref: MlbReference, telecasts: pl.DataFrame
+    inputs: MlbInputs,
+    ref: MlbReference,
+    telecasts: pl.DataFrame,
+    *,
+    postseason: tuple[list[MapRow], list[Review]] | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame, list[Review]]:
-    """Game table, final telecast table and review rows."""
+    """Game table, final telecast table and review rows.
+
+    `postseason` is `build_postseason_map(inputs, ref)` when the caller already has it.
+    """
     reviews: list[Review] = []
     games = _retrosheet_postseason(inputs, ref, reviews)
     retro_seasons = frozenset(int(str(g["season"])) for g in games.values())
@@ -425,7 +432,7 @@ def build_mlb_games(
         row["series_game"] = game["series_game"]
     attached = _attach_round_telecasts(telecasts, games, reviews, retro_seasons)
 
-    map_rows, map_reviews = build_postseason_map(inputs, ref)
+    map_rows, map_reviews = postseason or build_postseason_map(inputs, ref)
     reviews.extend(map_reviews)
     index = {(m.season, m.round, m.league): m for m in map_rows}
     families = {row.network_id: row.family for row in ref.networks}
