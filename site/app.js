@@ -678,7 +678,8 @@ async function startCfb(search = location.search) {
   cfbStarted = true;
   let response;
   try {
-    response = await fetch(`site-data.json?v=${encodeURIComponent(version)}`);
+    // data-init.js already started it, unless the page opened on another sport.
+    response = await (window.siteDataEarly ?? fetch(`site-data.json?v=${encodeURIComponent(version)}`));
   } catch {
     showLoadError();
     return;
