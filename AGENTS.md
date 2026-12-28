@@ -1,8 +1,12 @@
 # booth-review
 
 Analysis of which broadcasters get the best college football games, and who draws
-viewers beyond what the matchup predicts. `docs/PLAN.md` covers scope, sources, data
-model, and build phases; read the relevant section before starting a phase.
+viewers beyond what the matchup predicts, published as a static site with NFL and MLB
+views beside the college football one. Everything runs through the `booth-review`
+command (`src/booth_review/cli.py`); `README.md` lists its command groups and the
+checks. `docs/methodology.md` covers the analysis, `docs/site-data.md` the site data
+contract and `docs/LAUNCH.md` the scheduled job. `docs/PLAN.md` is the original scope,
+source and build-phase plan; read the relevant section before starting a phase.
 
 # Public Repo Rules
 
@@ -247,6 +251,8 @@ model, and build phases; read the relevant section before starting a phase.
   `uv add --dev`, not pip.
 - Run the browser tests in parallel with `uv run pytest -m e2e -n 4` (pytest-xdist);
   drop `-n 4` or add `-p no:xdist` to debug a test serially.
+- `uv run pytest` runs the unit suite serially; CI runs it with `-n 4`, which is also
+  safe locally.
 - Do not prefix shell commands with `cd` to the repo root; the working directory is
   already the root.
 
