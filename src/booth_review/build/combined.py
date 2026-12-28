@@ -12,7 +12,7 @@ finds is a *candidate* the user confirms by hand in the pointer-only
 `data/reference/combined_figures.csv` (D-06): a rated main telecast whose
 game has an alt-cast/Spanish 506 listing (`alt_listed`), or whose headline
 figure is a statistical outlier against its own network-season (`outlier`).
-`main` (`booth-review review combined`) only proposes: the proposal goes in
+The build only proposes: the proposal goes in
 the vault review file (`interim/review_combined.csv`, `proposed` column) and
 is never written to the public table, so every row there is one a person
 confirmed. `apply_combined` then folds every confirmed decision back into
@@ -22,9 +22,7 @@ merged RR record ids.
 
 from __future__ import annotations
 
-import argparse
 import re
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -33,14 +31,8 @@ from typing import Literal
 
 import polars as pl
 
-from booth_review.build.io import write_review_csv
-from booth_review.build.sources import load_all_sources
-from booth_review.config import DataPaths
 from booth_review.errors import ReferenceTableError
-from booth_review.reference import read_reference_csv_numbered, reference_dir
-from booth_review.resolve.overrides import pointer_for_listing
-from booth_review.sources.sports506.parser import Listing506
-from booth_review.vault import VaultRepo
+from booth_review.reference import read_reference_csv_numbered
 
 COMBINED_COLUMNS = ("rr_telecast_id", "decision", "feeds", "reason")
 
@@ -345,99 +337,3 @@ def apply_combined(
         telecast_flags = telecast_flags.sort(["telecast_id", "flag_id"])
 
     return telecasts, telecast_flags
-
-
-def _classify_reason(
-    candidate: CombinedCandidate,
-    telecast_pointers: Mapping[str, tuple[int, str | None]],
-    listings_by_pointer: Mapping[tuple[int, str], Listing506],
-) -> Reason:
-    if candidate.alt_feed_count >= 2:
-        reason: Reason = "megacast"
-    else:
-        reason = "alt-cast-simulcast"
-
-    key = telecast_pointers.get(candidate.telecast_id)
-    if key is not None:
-        season, pointer = key
-        listing = listings_by_pointer.get((season, pointer)) if pointer is not None else None
-        if (
-            listing is not None
-            and listing.game_label is not None
-            and any(marker in listing.game_label.lower() for marker in _TITLE_GAME_MARKERS)
-        ):
-            reason = "title-game"
-    return reason
-
-
-def main(argv: Sequence[str] | None = None) -> None:
-    # Imported inside main, not at module level: build.tables imports this
-    # module (to wire find_combined_candidates/apply_combined into
-    # assemble_tables), so a module-level import here would cycle.
-    from booth_review.build.tables import assemble_tables
-
-    parser = argparse.ArgumentParser(
-        description=(
-            "Detect combined-figure candidates and propose decisions in the vault review "
-            "file; confirmed decisions are copied into combined_figures.csv by hand."
-        )
-    )
-    parser.parse_args(argv)
-
-    paths = DataPaths.from_env()
-    ref_dir = reference_dir()
-    tables = assemble_tables(paths, ref_dir)
-
-    columns, rows = tables.review_rows["review_combined"]
-    write_review_csv(paths.interim / "review_combined.csv", columns, rows)
-
-    candidates = find_combined_candidates(tables.telecasts, tables.viewership, tables.listing_links)
-    decisions = load_combined_figures(ref_dir)
-
-    sources = load_all_sources(paths)
-    listings_by_pointer: dict[tuple[int, str], Listing506] = {
-        (season_sources.season, pointer_for_listing(listing)): listing
-        for season_sources in sources
-        for listing in season_sources.listings
-    }
-    telecast_pointers: dict[str, tuple[int, str | None]] = {
-        row["telecast_id"]: (row["season"], row["s506_pointer"])
-        for row in tables.telecasts.select("telecast_id", "season", "s506_pointer").iter_rows(
-            named=True
-        )
-    }
-
-    reason_counts: Counter[str] = Counter()
-    decision_counts: Counter[str] = Counter()
-    proposal_reasons: Counter[str] = Counter()
-    for candidate in candidates:
-        reason_counts["|".join(candidate.reasons)] += 1
-
-        existing = decision_for(candidate, decisions)
-        if existing is not None:
-            decision_counts[existing.decision] += 1
-            continue
-        decision_counts["undecided"] += 1
-        if "alt_listed" in candidate.reasons:
-            # A proposal only (WR-09): it stays in the review file until a
-            # person copies it into combined_figures.csv.
-            proposal_reasons[
-                _classify_reason(candidate, telecast_pointers, listings_by_pointer)
-            ] += 1
-
-    print(f"combined candidates by reason: {dict(sorted(reason_counts.items()))}")
-    print(f"decisions: {dict(sorted(decision_counts.items()))}")
-    if proposal_reasons:
-        print(
-            f"proposed 'combined', awaiting confirmation: {sum(proposal_reasons.values())} "
-            f"{dict(sorted(proposal_reasons.items()))} -- see interim/review_combined.csv; "
-            "copy confirmed rows into data/reference/combined_figures.csv"
-        )
-    orphans = orphan_decision_count(candidates, decisions)
-    if orphans:
-        print(f"combined_figures.csv decisions matching no current candidate: {orphans}")
-
-
-if __name__ == "__main__":
-    with VaultRepo(DataPaths.from_env().vault).lock():
-        main()

@@ -35,8 +35,6 @@ from booth_review.audit.overrides import (
     release_problems,
     safe_loader_message,
 )
-from booth_review.build import combined as build_combined
-from booth_review.build import sample as build_sample
 from booth_review.build.pipeline import BuildOutcome, run_build
 from booth_review.build.site_assembly import (
     SiteBuildResult,
@@ -88,7 +86,6 @@ from booth_review.nfl.commands import add_nfl_parser, run_nfl_command
 from booth_review.people import review as people_review
 from booth_review.reference import reference_dir
 from booth_review.resolve import diagnose as resolve_diagnose
-from booth_review.resolve import network_diagnose
 from booth_review.runtime import Runtime, build_runtime
 from booth_review.seasons import season_of, season_window
 from booth_review.sources.aa.collector import AaCollector
@@ -596,9 +593,7 @@ def build_parser() -> argparse.ArgumentParser:
     deploy_cmd.add_argument("--target", type=Path, required=True)
     deploy_cmd.add_argument("--subdir", default=SUBDIR_DEFAULT)
 
-    review = sub.add_parser(
-        "review", help="Phase 3 review tools: teams, people, networks, combined"
-    )
+    review = sub.add_parser("review", help="Phase 3 review tools: teams, people")
     review_sub = review.add_subparsers(dest="review_command", required=True)
 
     review_teams = review_sub.add_parser(
@@ -612,23 +607,6 @@ def build_parser() -> argparse.ArgumentParser:
     review_people.add_argument(
         "--apply", action="store_true", help="apply review_people.csv's decisions (default: scan)"
     )
-
-    review_networks = review_sub.add_parser(
-        "networks",
-        help="JOIN-06 outlet inventory and combination diagnostic (resolve.network_diagnose)",
-    )
-    review_networks.add_argument("--no-write", action="store_true")
-
-    review_sub.add_parser(
-        "combined",
-        help="combined-figure candidates; proposals stay in the vault review file (build.combined)",
-    )
-
-    review_sample = review_sub.add_parser(
-        "sample", help="JOIN-08 stratified sample of plotted telecasts for a hand-check (D-08)"
-    )
-    review_sample.add_argument("--size", type=int, default=build_sample.DEFAULT_SIZE)
-    review_sample.add_argument("--seed", type=int, default=build_sample.DEFAULT_SEED)
 
     review_smw_diff = review_sub.add_parser(
         "smw-diff", help="diff two SMW transcription passes, or self-check one (04.19 D-01)"
@@ -2706,26 +2684,6 @@ def _review_people(args: argparse.Namespace) -> int:
     return _with_vault_lock(lambda: people_review.main(["apply"] if args.apply else ["scan"]))
 
 
-def _review_networks(args: argparse.Namespace) -> int:
-    if args.no_write:
-        return network_diagnose.main(["--no-write"])
-    return _with_vault_lock(lambda: network_diagnose.main([]))
-
-
-def _review_combined(args: argparse.Namespace) -> int:
-    def _run() -> int:
-        build_combined.main([])
-        return 0
-
-    return _with_vault_lock(_run)
-
-
-def _review_sample(args: argparse.Namespace) -> int:
-    return _with_vault_lock(
-        lambda: build_sample.main(["--size", str(args.size), "--seed", str(args.seed)])
-    )
-
-
 # -- main -------------------------------------------------------------------------------
 
 
@@ -2805,12 +2763,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _review_teams(args)
             if args.review_command == "people":
                 return _review_people(args)
-            if args.review_command == "networks":
-                return _review_networks(args)
-            if args.review_command == "combined":
-                return _review_combined(args)
-            if args.review_command == "sample":
-                return _review_sample(args)
             if args.review_command == "smw-diff":
                 return _review_smw_diff(args)
             if args.review_command == "nfl-stadiums":

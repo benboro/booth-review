@@ -10,7 +10,7 @@ this project has observed live in data/reference/networks.csv; nothing is
 hardcoded by brand name here (AGENTS.md's crosswalk-only rule, and the
 research anti-pattern against hardcoding streaming-brand strings such as
 ESPN+/Peacock/Paramount+): a newly observed outlet string that doesn't map
-yet is a network_diagnose.py review-file entry, never a code change or a
+yet is left for review, never a code change or a
 guess.
 """
 
@@ -350,7 +350,7 @@ def primary_network(outlet_texts: Sequence[str], season: int, table: NetworkTabl
     Spanish, in which case the same tier/priority/network_id order picks
     among those (then alt before Spanish for one network listed both ways)
     and `feed_type` carries the winner's feed. Unmapped strings are returned separately
-    (a network_diagnose.py review candidate), never guessed at; `network_id`
+    (a review candidate), never guessed at; `network_id`
     is None only when nothing mapped at all.
     """
     mapped: list[tuple[str, NetworkRow, FeedType]] = []
