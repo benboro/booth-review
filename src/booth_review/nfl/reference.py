@@ -17,6 +17,7 @@ from booth_review.nfl.network_groups import NETWORK_GROUP_IDS
 from booth_review.people.registry import load_people
 from booth_review.reference import SLUG_PATTERN, read_reference_csv_numbered
 from booth_review.resolve.names import normalize_team
+from booth_review.resolve.teams import ranges_overlap
 
 NFL_FRANCHISE_COLUMNS = (
     "franchise_id",
@@ -115,21 +116,6 @@ def _check_note(path: Path, line_no: int, note: str) -> None:
 def _check_https(path: Path, line_no: int, url: str) -> None:
     if not url.startswith("https://") or len(url) <= len("https://"):
         raise _err(path, line_no, "source_url must be an https URL")
-
-
-_OPEN_LOW = -(10**9)
-_OPEN_HIGH = 10**9
-
-
-def ranges_overlap(
-    a_from: int | None, a_to: int | None, b_from: int | None, b_to: int | None
-) -> bool:
-    """True when two inclusive season ranges (None = open-ended) share a season."""
-    lo = max(
-        a_from if a_from is not None else _OPEN_LOW, b_from if b_from is not None else _OPEN_LOW
-    )
-    hi = min(a_to if a_to is not None else _OPEN_HIGH, b_to if b_to is not None else _OPEN_HIGH)
-    return lo <= hi
 
 
 # -- franchises ---------------------------------------------------------------------------------

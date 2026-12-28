@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from booth_review import cli
+from booth_review import seasons
 from booth_review.cli import main, parse_season_spec
 from booth_review.sources.ratingsref.collector import SITEMAP_URL
 
@@ -495,7 +495,7 @@ def test_parse_season_spec_rejects_bad_input(text: str) -> None:
         parse_season_spec(text)
 
 
-def test_current_season_ceiling_uses_july_start_season_not_calendar_year(
+def test_current_season_uses_july_start_season_not_calendar_year(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """WR-05: the CLI's own season ceiling must match seasons.season_of's
@@ -506,8 +506,8 @@ def test_current_season_ceiling_uses_july_start_season_not_calendar_year(
         def now(cls, tz: object = None) -> datetime:
             return cls(2026, 2, 1, tzinfo=UTC)
 
-    monkeypatch.setattr(cli, "datetime", _FrozenDateTime)
-    assert cli._current_season_ceiling() == 2025
+    monkeypatch.setattr(seasons, "datetime", _FrozenDateTime)
+    assert seasons.current_season() == 2025
 
 
 def test_parse_season_spec_rejects_next_season_before_july(
@@ -518,6 +518,6 @@ def test_parse_season_spec_rejects_next_season_before_july(
         def now(cls, tz: object = None) -> datetime:
             return cls(2026, 2, 1, tzinfo=UTC)
 
-    monkeypatch.setattr(cli, "datetime", _FrozenDateTime)
+    monkeypatch.setattr(seasons, "datetime", _FrozenDateTime)
     with pytest.raises(argparse.ArgumentTypeError, match=r"\[2013, 2025\]"):
         parse_season_spec("2026")

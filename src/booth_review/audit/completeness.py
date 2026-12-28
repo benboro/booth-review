@@ -22,6 +22,7 @@ from booth_review.sources.cfbd.parser import CfbdGame, parse_games
 from booth_review.sources.ratingsref.lastmod import load_lastmods
 from booth_review.sources.ratingsref.sitemap import SitemapEntry, parse_sitemap
 from booth_review.sources.sports506.weeks import (
+    _sort_key,
     discover_season_weeks,
     label_from_cache_name,
     smoke_check,
@@ -48,10 +49,6 @@ IN_SEASON_FIRST_SEASON = 2026
 # markdown) for a season with missing records, so a large gap doesn't bloat
 # the persisted report with per-record detail (T-02-23).
 _MAX_RR_MISSING_IDS = 50
-
-
-def _week_sort_key(label: str) -> tuple[int, int]:
-    return (1, 0) if label == "B" else (0, int(label))
 
 
 @dataclass(frozen=True)
@@ -166,8 +163,8 @@ def check_506(paths: DataPaths, season: int, *, now: datetime) -> CellResult:
         expected_labels.update(season_weeks.labels)
         unsupported_labels.update(season_weeks.unsupported)
 
-    expected = sorted(expected_labels, key=_week_sort_key)
-    cached = sorted(cached_by_label, key=_week_sort_key)
+    expected = sorted(expected_labels, key=_sort_key)
+    cached = sorted(cached_by_label, key=_sort_key)
 
     smoke_failed: list[str] = []
     for label in expected:
@@ -186,14 +183,14 @@ def check_506(paths: DataPaths, season: int, *, now: datetime) -> CellResult:
     not_in_nav: list[str] = []
     if games is not None:
         if season >= IN_SEASON_FIRST_SEASON:
-            stale = sorted(find_506_gaps(paths, season, games, now).stale, key=_week_sort_key)
+            stale = sorted(find_506_gaps(paths, season, games, now).stale, key=_sort_key)
         for label, (_first, last_kickoff) in week_windows(games, season).items():
             if now <= last_kickoff + GAME_LENGTH or label in expected_labels:
                 continue
             if label == "0" and "1" in expected_labels:
                 continue  # 506 folds openers into week 1 in some seasons
             not_in_nav.append(label)
-        not_in_nav.sort(key=_week_sort_key)
+        not_in_nav.sort(key=_sort_key)
     bowl_not_in_nav = "B" not in expected_labels
 
     reasons: list[str] = []
@@ -201,7 +198,7 @@ def check_506(paths: DataPaths, season: int, *, now: datetime) -> CellResult:
         reasons.append("no week nav discovered in any cached page")
     if unsupported_labels:
         reasons.append(
-            "unsupported nav labels: " + ", ".join(sorted(unsupported_labels, key=_week_sort_key))
+            "unsupported nav labels: " + ", ".join(sorted(unsupported_labels, key=_sort_key))
         )
     if missing:
         reasons.append(f"missing weeks: {', '.join(missing)}")
@@ -247,7 +244,7 @@ def check_506(paths: DataPaths, season: int, *, now: datetime) -> CellResult:
             "smoke_failed": smoke_failed,
             "missing": missing,
             "extra": extra,
-            "unsupported": sorted(unsupported_labels, key=_week_sort_key),
+            "unsupported": sorted(unsupported_labels, key=_sort_key),
         },
     )
 

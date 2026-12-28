@@ -847,7 +847,7 @@ def test_cli_job_run_dummy_key_never_leaks(
 ) -> None:
     paths = git_vault
     real_now = datetime.now(UTC)
-    season = cli.season_of(real_now.date())
+    season = cli.current_season()
     _seed_required_state(paths, cfbd_month=real_now.strftime("%Y-%m"))
     monkeypatch.setenv("CFBD_API_KEY", "SENTINEL-JOB-KEY-XYZ")
 

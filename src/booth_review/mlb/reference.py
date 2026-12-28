@@ -22,11 +22,11 @@ from booth_review.nfl.reference import (
     _err,
     _opt_int,
     _req_int,
-    ranges_overlap,
 )
 from booth_review.people.registry import PeopleRegistry, load_people
 from booth_review.reference import read_reference_csv_numbered
 from booth_review.resolve.names import normalize_team
+from booth_review.resolve.teams import ranges_overlap
 
 MLB_CLUB_COLUMNS = (
     "club_id",

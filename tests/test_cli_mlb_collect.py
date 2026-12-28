@@ -217,7 +217,7 @@ def test_mlb_season_ceiling_is_the_calendar_year(
     monkeypatch: pytest.MonkeyPatch, git_vault, mock_transport_factory, patched_client
 ) -> None:
     patched_client(mock_transport_factory({}))
-    monkeypatch.setattr(cli, "_current_season_ceiling", lambda: 2025)
+    monkeypatch.setattr(cli, "current_season", lambda: 2025)
     monkeypatch.setattr(cli, "mlb_season_ceiling", lambda: 2026)
     write_mlb_rr_windows(git_vault, _WINDOWS)
     _seed_sitemap(git_vault, _sitemap([(_REG_2026, _LM)]))

@@ -63,6 +63,7 @@ import polars as pl
 
 from booth_review.build.crew_overrides import CREW_OVERRIDE_SOURCE
 from booth_review.build.crew_people import register_provisional, working_registry
+from booth_review.build.people_links import _network_family
 from booth_review.build.second_sources import match_row_to_game
 from booth_review.config import DataPaths
 from booth_review.contract.models import crew_source_url_problem
@@ -358,13 +359,6 @@ def _unmatched(booth: EspnPrBooth, confidence: str, reason: str) -> UnmatchedRow
     )
 
 
-def _family(network_id: str | None, networks: NetworkTable) -> str | None:
-    if network_id is None:
-        return None
-    row = networks.networks().get(network_id)
-    return row[1] if row is not None else None
-
-
 def apply_crew_backup(
     telecasts: pl.DataFrame,
     telecast_people: pl.DataFrame,
@@ -475,7 +469,7 @@ def apply_crew_backup(
                 counts["network_mismatch"] += 1
                 unmatched_rows.append(_unmatched(booth, "", "network_mismatch"))
                 continue
-            if _family(scheduled, networks) != ESPN_FAMILY:
+            if _network_family(scheduled, networks) != ESPN_FAMILY:
                 counts["not_espn_family"] += 1
                 continue
             scheduled_targets.setdefault(game.id, []).append(saved)
@@ -503,7 +497,7 @@ def apply_crew_backup(
             continue
         # A telecast with no network yet is judged by the booth's network.
         target_network = info[target]["network_id"] or chart.network_id
-        if _family(target_network, networks) != ESPN_FAMILY:
+        if _network_family(target_network, networks) != ESPN_FAMILY:
             counts["not_espn_family"] += 1
             continue
         targets.setdefault(target, []).append(saved)
@@ -722,7 +716,7 @@ def backfill_gap_rows(
         network_id = row["network_id"]
         if not isinstance(season, int) or season not in BACKFILL_SEASONS:
             continue
-        if not isinstance(network_id, str) or _family(network_id, networks) != ESPN_FAMILY:
+        if not isinstance(network_id, str) or _network_family(network_id, networks) != ESPN_FAMILY:
             continue
         game = by_id.get(int(str(row["cfbd_game_id"])))
         day = row["date_et"]

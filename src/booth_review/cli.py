@@ -68,9 +68,13 @@ from booth_review.job.runner import (
     JOB_CFBD_SCHEDULE_MAX_CALLS,
     JobRunResult,
     ScheduledJob,
+    _partial_counts,
+    _partial_refresh_counts,
 )
 from booth_review.mlb.collect_cli import (
     MLB_RR_WINDOWS_MISSING,
+    _positive_int,
+    _season_label,
     add_mlb_collect_parsers,
     clip_windows,
     load_mlb_rr_windows,
@@ -87,7 +91,7 @@ from booth_review.people import review as people_review
 from booth_review.reference import reference_dir
 from booth_review.resolve import diagnose as resolve_diagnose
 from booth_review.runtime import Runtime, build_runtime
-from booth_review.seasons import season_of, season_window
+from booth_review.seasons import current_season, season_window
 from booth_review.sources.aa.collector import AaCollector
 from booth_review.sources.aa.crews import CREWS_SEASON, fetch_week_crews
 from booth_review.sources.aa.feed import (
@@ -173,14 +177,6 @@ _SEASON_SPEC_RE = re.compile(r"^\d{4}(-\d{4})?$")
 _MIN_SEASON = 2013
 
 
-def _current_season_ceiling() -> int:
-    """The latest season that can have any games yet, per the project's
-    July-June season window (booth_review.seasons.season_of) rather than
-    the bare calendar year -- e.g. February 2026 is still season 2025.
-    """
-    return season_of(datetime.now(UTC).date())
-
-
 def parse_season_spec(text: str) -> list[int]:
     """Parse "2025" or "2014-2024" into an inclusive list of seasons.
 
@@ -197,7 +193,7 @@ def parse_season_spec(text: str) -> list[int]:
         start = end = int(text)
     if start > end:
         raise argparse.ArgumentTypeError(f"season range must be ascending: {text!r}")
-    ceiling = _current_season_ceiling()
+    ceiling = current_season()
     if start < _MIN_SEASON or end > ceiling:
         raise argparse.ArgumentTypeError(
             f"season out of range [{_MIN_SEASON}, {ceiling}]: {text!r}"
@@ -216,7 +212,7 @@ def parse_season_spec_any_league(text: str) -> list[int]:
     end = int(end_text) if end_text else start
     if start > end:
         raise argparse.ArgumentTypeError(f"season range must be ascending: {text!r}")
-    ceiling = max(_current_season_ceiling(), mlb_season_ceiling())
+    ceiling = max(current_season(), mlb_season_ceiling())
     if start < _MIN_SEASON or end > ceiling:
         raise argparse.ArgumentTypeError(
             f"season out of range [{_MIN_SEASON}, {ceiling}]: {text!r}"
@@ -230,16 +226,12 @@ def _check_league_ceiling(parser: argparse.ArgumentParser, args: argparse.Namesp
     league = getattr(args, "league", None)
     if not isinstance(seasons, list) or league is None or league == "mlb":
         return
-    ceiling = _current_season_ceiling()
+    ceiling = current_season()
     if max(seasons) > ceiling:
         parser.error(
             f"argument --season: season out of range [{_MIN_SEASON}, {ceiling}]: "
-            f"{_season_text(seasons)!r}"
+            f"{_season_label(seasons)!r}"
         )
-
-
-def _season_text(seasons: list[int]) -> str:
-    return f"{seasons[0]}-{seasons[-1]}" if len(seasons) > 1 else str(seasons[0])
 
 
 def _parse_date(text: str) -> date:
@@ -247,16 +239,6 @@ def _parse_date(text: str) -> date:
         return date.fromisoformat(text)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"invalid date (expected YYYY-MM-DD): {text!r}") from exc
-
-
-def _positive_int(text: str) -> int:
-    try:
-        value = int(text)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"expected a whole number: {text!r}") from exc
-    if value < 1:
-        raise argparse.ArgumentTypeError(f"expected 1 or more: {text!r}")
-    return value
 
 
 def _parse_endpoints(text: str) -> list[str]:
@@ -287,9 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     prr.add_argument("--league", choices=("cfb", "nfl", "mlb"), default="cfb")
 
     pnflverse = collect_sub.add_parser("nflverse", help="collect nflverse schedules and pbp")
-    pnflverse.add_argument(
-        "--season", type=parse_season_spec, default=f"2014-{_current_season_ceiling()}"
-    )
+    pnflverse.add_argument("--season", type=parse_season_spec, default=f"2014-{current_season()}")
     nflverse_scope = pnflverse.add_mutually_exclusive_group()
     nflverse_scope.add_argument("--schedules-only", action="store_true")
     nflverse_scope.add_argument("--pbp-only", action="store_true")
@@ -625,15 +605,6 @@ def build_parser() -> argparse.ArgumentParser:
 # -- shared run/commit/print helpers -----------------------------------------------
 
 
-def _partial_counts(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
-    return {
-        "fetched": after["fetched"] - before["fetched"],
-        "cached": after["cached"] - before["cached"],
-        "not_modified": after["not_modified"] - before["not_modified"],
-        "failed": 0,
-    }
-
-
 _MESSAGE_COUNT_KEYS = ("fetched", "cached", "not_modified", "failed")
 _ROBOTS_AND_REQUEST_LEDGER = ("raw/_robots", "ledger/requests.jsonl")
 
@@ -871,15 +842,6 @@ def _collect_ratingsref_sitemap_only(
 # -- refresh ratingsref ---------------------------------------------------------------
 
 
-def _partial_refresh_counts(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
-    return {
-        "fetched": after["fetched"] - before["fetched"],
-        "not_modified": after["not_modified"] - before["not_modified"],
-        "failed": 0,
-        "backlog": 0,
-    }
-
-
 def _print_refresh_summary(summary: RefreshSummary) -> None:
     print(
         f"qualifying {summary.qualifying}, new {summary.new}, advanced {summary.advanced}, "
@@ -909,8 +871,8 @@ def _refresh_ratingsref(args: argparse.Namespace) -> int:
                 "nfl": NFL_REFRESH_CAP_DEFAULT,
                 "mlb": MLB_REFRESH_CAP_DEFAULT,
             }[league]
-        current_season = mlb_season_ceiling() if league == "mlb" else _current_season_ceiling()
-        season_label = f"{FIRST_SEASON}-{current_season}"
+        current = mlb_season_ceiling() if league == "mlb" else current_season()
+        season_label = f"{FIRST_SEASON}-{current}"
         refresh_kwargs: dict[str, Any] = {}
         if league == "mlb":
             refresh_kwargs["windows"] = load_mlb_rr_windows(runtime.paths)
@@ -919,7 +881,7 @@ def _refresh_ratingsref(args: argparse.Namespace) -> int:
         summary: RefreshSummary | None = None
         try:
             summary = collector.refresh(
-                current_season=current_season, cap=cap, dry_run=args.dry_run, **refresh_kwargs
+                current_season=current, cap=cap, dry_run=args.dry_run, **refresh_kwargs
             )
         finally:
             if not args.dry_run and not args.no_commit:
@@ -1041,7 +1003,7 @@ def _collect_wikipedia(args: argparse.Namespace) -> int:
         source_key = "mlb_wikipedia" if mlb else "nfl_wikipedia"
         seasons: list[int] = args.season
         label = f"{seasons[0]}-{seasons[-1]}" if len(seasons) > 1 else str(seasons[0])
-        current = mlb_season_ceiling() if mlb else _current_season_ceiling()
+        current = mlb_season_ceiling() if mlb else current_season()
         before = dict(runtime.cache.counters)
         summaries: list[BatchSummary] = []
         error: BoothReviewError | None = None
