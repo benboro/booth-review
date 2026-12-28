@@ -288,14 +288,6 @@ jobs:
             --description "booth-review scheduled job"
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --label booth-review-job --json number --jq '.[0].number')
-          if [ -z "$number" ]; then
-            # One-time migration: find the pre-label issue by title and label it.
-            number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-              --search "in:title \"$title\"" --json number --jq '.[0].number')
-            if [ -n "$number" ]; then
-              gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --add-label booth-review-job
-            fi
-          fi
 
           # WR-03: a deploy that was due but left no exit code (the target
           # checkout or uv failed first) is a problem, never a clean run.
