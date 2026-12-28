@@ -32,40 +32,6 @@ Teams = Mapping[str, tuple[str, str]]
 
 STRENGTH_PRIOR_SEASON = 2025
 
-STANDINGS_COLUMNS: tuple[str, ...] = (
-    "season",
-    "date",
-    "team",
-    "league",
-    "division",
-    "w",
-    "l",
-    "played",
-    "games_left",
-    "gb_div",
-    "gb_wc",
-    "tie_flag",
-)
-
-STAKES_COLUMNS: tuple[str, ...] = (
-    "gid",
-    "season",
-    "date",
-    "visteam",
-    "hometeam",
-    "away_w",
-    "away_l",
-    "away_gb_div",
-    "away_gb_wc",
-    "away_leverage",
-    "home_w",
-    "home_l",
-    "home_gb_div",
-    "home_gb_wc",
-    "home_leverage",
-    "pregame_stakes",
-)
-
 _RESULT_COLUMNS = ("gid", "vruns", "hruns")
 _SQRT_2PI = math.sqrt(2.0 * math.pi)
 

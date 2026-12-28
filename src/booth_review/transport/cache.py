@@ -41,21 +41,6 @@ Outcome = Literal["cached", "fetched", "not_modified"]
 # source is ever allowed to attempt the request.
 _REFRESH_EXEMPT_SOURCES = frozenset({"ratingsref", "nfl_ratingsref", "mlb_ratingsref"})
 
-_MANIFEST_FIELDS = (
-    "url",
-    "source",
-    "season",
-    "kind",
-    "fetched_at",
-    "status",
-    "etag",
-    "last_modified",
-    "sha256",
-    "path",
-    "bytes",
-    "final_url",
-)
-
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:
     """Write `data` to `path` atomically: temp file in the same dir, then replace.

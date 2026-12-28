@@ -42,7 +42,6 @@ POLICY_LEDGER: Final = "ledger/policy_checks.jsonl"
 POLICY_MAX_AGE_DAYS: Final = 30
 
 PolicySource = Literal["tvrg", "aa"]
-POLICY_SOURCES: Final[tuple[PolicySource, ...]] = ("tvrg", "aa")
 
 TVRG_HOST: Final = "www.thetvratingsguide.com"
 AA_HOST: Final = "awfulannouncing.com"
@@ -461,10 +460,6 @@ class PolicyChecker:
         self._index_month = index_month
         self._live: tuple[RobotsVerdict, datetime] | None = None
         client.add_robots_listener(self._on_robots)
-
-    @property
-    def target(self) -> PolicyTarget:
-        return self._target
 
     def _on_robots(self, host: str, resp: FetchResponse) -> None:
         if host != self._target.host:

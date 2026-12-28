@@ -169,8 +169,6 @@ from booth_review.transport.cache import atomic_write_bytes
 from booth_review.transport.types import FetchResponse
 from booth_review.vault import VaultRepo, batch_message
 
-logger = logging.getLogger("booth_review.cli")
-
 _SEASON_SPEC_RE = re.compile(r"^\d{4}(-\d{4})?$")
 _MIN_SEASON = 2013
 

@@ -31,7 +31,6 @@ DRAFT_COLUMNS = (
     "source_url",
     "note",
 )
-DEFAULT_OUT = Path("data/incoming/nfl-stadiums")
 
 
 def _known(reference_dir: Path) -> dict[str, dict[str, str]]:

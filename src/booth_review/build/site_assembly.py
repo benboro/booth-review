@@ -70,31 +70,25 @@ _DEFAULT_MLB_FIXTURE = Path("tests/fixtures/contract/mlb-data.fixture.json")
 class SportSpec:
     """One entry of the sport switch (D-19). CFB is the base site and has no
     data file or module dir of its own; every later sport names its data file,
-    its `site/sports/<module_dir>/` modules, the exact-"true" env flag that
-    turns it on and the contract validator for its data file."""
+    its `site/sports/<module_dir>/` modules and the contract validator for its
+    data file."""
 
     id: str
     label: str
     data_file: str | None
     module_dir: str | None
-    enabled_env: str | None
-    fixture_env: str | None
-    default_fixture: Path | None
     validate: Callable[[object], BaseModel] | None
     game_count: Callable[[Any], int] | None
 
 
 # Switch order: a later sport is one more entry here.
 SPORT_SPECS: tuple[SportSpec, ...] = (
-    SportSpec("cfb", "CFB", None, None, None, None, None, None, None),
+    SportSpec("cfb", "CFB", None, None, None, None),
     SportSpec(
         "nfl",
         "NFL",
         NFL_DATA_FILE,
         "nfl",
-        "NFL_SITE_ENABLED",
-        "BOOTH_REVIEW_NFL_FIXTURE",
-        _DEFAULT_NFL_FIXTURE,
         validate_nfl_site_data,
         lambda m: len(m.games.season),
     ),
@@ -103,9 +97,6 @@ SPORT_SPECS: tuple[SportSpec, ...] = (
         "MLB",
         MLB_DATA_FILE,
         "mlb",
-        "MLB_SITE_ENABLED",
-        "BOOTH_REVIEW_MLB_FIXTURE",
-        _DEFAULT_MLB_FIXTURE,
         validate_mlb_site_data,
         lambda m: len(m.games.season),
     ),
@@ -274,14 +265,6 @@ def nfl_site_payload_from_bytes(
 def load_mlb_site_payload(source: Path) -> tuple[MlbSiteData, bytes]:
     """Read and validate `source` against the MLB site-data contract."""
     model, body = load_sport_payload("mlb", source)
-    return cast(MlbSiteData, model), body
-
-
-def mlb_site_payload_from_bytes(
-    raw: bytes, *, name: str = MLB_DATA_FILE
-) -> tuple[MlbSiteData, bytes]:
-    """Validate `raw` mlb-data.json bytes against the MLB contract."""
-    model, body = sport_payload_from_bytes("mlb", raw, name=name)
     return cast(MlbSiteData, model), body
 
 

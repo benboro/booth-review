@@ -137,11 +137,6 @@ def _is_other_sport_input(path: str) -> bool:
     return path.startswith((*_OTHER_SPORT_PREFIXES, *_OTHER_SPORT_ROBOTS_PREFIXES))
 
 
-def mlb_input_stamp(paths: DataPaths) -> datetime:
-    """Like `input_stamp`, but over MLB inputs only (paths under mlb/)."""
-    return _stamp(paths, lambda path: path.startswith("mlb/"))
-
-
 def input_stamp(paths: DataPaths) -> datetime:
     """The newest change to a collected input, from the request manifest.
 

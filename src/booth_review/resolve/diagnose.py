@@ -73,8 +73,6 @@ UNMATCHED_COLUMNS = (
 # writers agree on the header without importing a "team"-specific name.
 UNRESOLVED_COLUMNS = UNRESOLVED_TEAM_COLUMNS
 
-_NEARBY_DAYS = 1
-
 
 @dataclass(frozen=True)
 class UnresolvedTeamRow:

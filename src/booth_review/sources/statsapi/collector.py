@@ -9,7 +9,6 @@ only; response bodies are never logged.
 from __future__ import annotations
 
 import json
-import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -20,8 +19,6 @@ from booth_review.mlb.constants import STATSAPI_MAX_REQUESTS
 from booth_review.mlb.layout import statsapi_schedule_path
 from booth_review.transport.cache import Manifest, RawCache
 from booth_review.transport.types import FetchRequest
-
-logger = logging.getLogger(__name__)
 
 STATSAPI_HOST = "statsapi.mlb.com"
 STATSAPI_SEASON = 2026

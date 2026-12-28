@@ -151,11 +151,6 @@ def test_lookalike_host_is_not_506_sports(tmp_path: Path) -> None:
     assert loaded[(1001, "net-a")].source_url == "https://not506sports.com/pr/1"
 
 
-def _sentinel_rows(**second: object) -> list[dict[str, str]]:
-    first = _row(source_name=_SENTINEL[:20])
-    return [first, _row(crew_position=1, person_id="p-b", role="analyst", **second)]
-
-
 def test_duplicate_position_rejected(tmp_path: Path) -> None:
     rows = [_row(person_id=_SENTINEL), _row(person_id="p-b")]
     with pytest.raises(ReferenceTableError) as exc:

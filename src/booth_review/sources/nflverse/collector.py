@@ -14,7 +14,6 @@ import contextlib
 import functools
 import hashlib
 import json
-import logging
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -36,8 +35,6 @@ from booth_review.nfl.layout import (
 from booth_review.sources.base import BatchSummary, run_requests
 from booth_review.transport.cache import FreezeGuard, RawCache
 from booth_review.transport.types import FetchRequest
-
-logger = logging.getLogger(__name__)
 
 API_HEADERS: tuple[tuple[str, str], ...] = (
     ("Accept", "application/vnd.github+json"),

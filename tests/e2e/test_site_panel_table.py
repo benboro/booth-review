@@ -98,13 +98,6 @@ def _row_texts(page: Page) -> list[str]:
     return page.locator("#games-table tbody tr").all_inner_texts()
 
 
-def _chart_svg_width(page: Page) -> float:
-    width: float = page.evaluate(
-        "() => document.querySelector('#chart .main-svg').getBoundingClientRect().width"
-    )
-    return width
-
-
 def test_click_dot_opens_panel_with_both_rr_record_links(
     guarded_page: Page,
     open_app: Callable[[Page, str], None],

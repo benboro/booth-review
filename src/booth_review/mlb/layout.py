@@ -19,9 +19,7 @@ MLB_SOURCES: tuple[Source, ...] = (
     "mlb_wikipedia",
     "mlb_relay",
 )
-MLB_OPTIONAL_SOURCES: tuple[Source, ...] = ("mlb_statsapi",)
 
-MLB_RAW_PREFIX = "mlb/"
 MLB_FIRST_SEASON = 2014
 MLB_ROUNDS = ("WC", "DS", "CS", "WS")
 

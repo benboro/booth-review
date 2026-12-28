@@ -17,7 +17,6 @@ NFL_SOURCES: tuple[Source, ...] = (
     "nfl_wikipedia",
 )
 
-NFL_RAW_PREFIX = "nfl/"
 NFL_FIRST_SEASON = 2014
 
 NFLVERSE_SCHEDULES_URL = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"
