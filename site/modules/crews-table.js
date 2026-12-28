@@ -438,7 +438,6 @@ function setActive(tbody, tr) {
 
 /** Key map for the rows and their game lists (CFB-04); bound once per tbody. */
 function bindKeys(tbody, tc) {
-  const { ts } = tc;
   let armed = null;
   const rows = () => [...tbody.querySelectorAll(':scope > tr.crews-row')];
   tbody.addEventListener('focusin', (e) => {

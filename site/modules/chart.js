@@ -1289,7 +1289,7 @@ export function fitDateAxis(gd) {
     update['xaxis.ticktext'] = want.ticktext;
   }
   const anns = gd.layout.annotations ?? [];
-  want.seasons.forEach((s, k) => {
+  want.seasons.forEach((s) => {
     const idx = anns.findIndex((a) => a.name === `season-${s.season}`);
     if (idx < 0) return;
     const a = anns[idx];

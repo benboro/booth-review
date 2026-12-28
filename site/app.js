@@ -21,7 +21,7 @@
 
 import { prepareData } from './modules/data.js';
 import { currentTheme, onThemeChange } from './modules/theme.js';
-import { defaultState, computeView, toggleFamilyNetworks, familyOnlyPatch, axisPatch, yPatch, describePickChange } from './modules/select.js';
+import { computeView, toggleFamilyNetworks, familyOnlyPatch, axisPatch, yPatch, describePickChange } from './modules/select.js';
 import { encodeState, decodeState } from './modules/url-state.js';
 import { buildFigure, renderChart, bindChartEvents, scatterAtHome, resetScatterZoom, TOOLTIP_MODE } from './modules/chart.js';
 import { initTopbar, renderTopbar, renderMapShapeLegend } from './modules/topbar.js';

@@ -16,7 +16,7 @@ import { computePicks } from '../picks.js';
 import { lowNThreshold, viewershipMode } from '../mode.js';
 import { createReasonBar, setReason, linkDisabled } from '../reason-bar.js';
 import { viewCategoryStyle } from '../palette.js';
-import { ACCENT, MUTED, PAGE_BG, DIVIDER, ZERO_LINE } from '../../../modules/palette.js';
+import { ACCENT, MUTED, DIVIDER } from '../../../modules/palette.js';
 import { frameConfig, frameLayout, referenceLine } from '../../../modules/chart-frame.js';
 import { DOT_OPACITY, MARGIN, TICK_FONT_PX } from '../../../modules/chart.js';
 import { createOnlyDetector, makeLegendChip } from '../../../modules/legend.js';
@@ -530,7 +530,6 @@ function buildFigure(model, state, env, th, lines, seasonPoints) {
     tickvals.push(Math.round(v * 1e3) / 1e3);
   }
 
-  const bg = PAGE_BG[th];
   const layout = {
     font: { size: 14, color: ACCENT[th] },
     hovermode: 'closest',

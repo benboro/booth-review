@@ -3063,7 +3063,6 @@ input[type="checkbox"] {
   margin: 0;
 }
 
-.shape-legend,
 #shape-legend {
   list-style: none;
   display: flex;
@@ -3678,7 +3677,6 @@ dialog.detail-panel {
   .family-caret-spacer,
   #person-results > li[role="option"],
   .games-table th button,
-  .shape-legend li,
   #panel-close,
   #nfl-detail-panel .panel-close,
   #mlb-detail-panel .panel-close,
@@ -4827,12 +4825,7 @@ dialog.info-modal .panel-body p:last-child {
   font: var(--font-body);
 }
 
-/* NFL-only: Avg viewers scope footnote mark and rated-game count in the Crews table. */
-.footnote-mark {
-  margin-left: 2px;
-  cursor: help;
-}
-
+/* NFL-only: rated-game count in the Crews table. */
 .rated-n {
   display: block;
   color: var(--muted);
@@ -6578,11 +6571,6 @@ tr.is-matched > :first-child {
 }
 
 @media (max-width: 480px) {
-  /* UI-SPEC spacing exceptions: 12px phone module inner padding. */
-  .module {
-    padding: 12px;
-  }
-
   .module-tools {
     width: 100%;
     margin-left: 0;
