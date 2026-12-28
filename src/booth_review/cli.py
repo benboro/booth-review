@@ -1,4 +1,4 @@
-"""The `booth-review` console script: `collect 506|ratingsref|cfbd`, `build`,
+"""The `booth-review` console script: `collect ratingsref|cfbd`, `build`,
 `site`, and `budget`.
 
 A single argparse-based entry point (D-15); every subcommand goes through
@@ -153,7 +153,6 @@ from booth_review.sources.smw.importer import (
     list_chart_pngs,
     season_dir,
 )
-from booth_review.sources.sports506.collector import Sports506Collector
 from booth_review.sources.sports506.importer import (
     MLB_PROFILE,
     NFL_PROFILE,
@@ -277,11 +276,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     collect = sub.add_parser("collect", help="fetch and cache source data")
     collect_sub = collect.add_subparsers(dest="source", required=True)
-
-    p506 = collect_sub.add_parser("506", help="collect 506 Sports week pages")
-    p506.add_argument("--season", required=True, type=parse_season_spec)
-    p506.add_argument("--dry-run", action="store_true")
-    p506.add_argument("--no-commit", action="store_true")
 
     prr = collect_sub.add_parser("ratingsref", help="collect Ratings Reference records")
     window_group = prr.add_mutually_exclusive_group(required=True)
@@ -759,37 +753,6 @@ def _print_run_summary(
     )
     for url in summary.failed_urls:
         print(f"failed: {url_display(url)}")
-
-
-# -- collect 506 --------------------------------------------------------------------
-
-
-def _collect_506(args: argparse.Namespace) -> int:
-    runtime = build_runtime(with_budget=False)
-    try:
-        collector = Sports506Collector(runtime.cache)
-        any_failed = False
-        for season in args.season:
-            season_label = str(season)
-            summary = _run_and_commit(
-                runtime,
-                functools.partial(collector.run, season, dry_run=args.dry_run),
-                action="collect",
-                source="sports506",
-                season_label=season_label,
-                dry_run=args.dry_run,
-                no_commit=args.no_commit,
-            )
-            if args.dry_run:
-                _print_dry_run(summary)
-            elif summary.failed_urls:
-                _print_run_summary(summary)
-                any_failed = True
-            else:
-                _print_run_summary(summary)
-        return 4 if any_failed else 0
-    finally:
-        runtime.client.close()
 
 
 # -- collect ratingsref ---------------------------------------------------------------
@@ -2697,8 +2660,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         if args.command == "collect":
-            if args.source == "506":
-                return _collect_506(args)
             if args.source == "ratingsref":
                 return _collect_ratingsref(args)
             if args.source == "cfbd":
