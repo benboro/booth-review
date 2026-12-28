@@ -6,9 +6,8 @@ fold, punctuation collapse, and a leading rank stripped. No team is
 special-cased in code; every name the generic rules miss becomes an entry on
 the JOIN-01 name-matching problem list.
 
-Also holds the shared America/New_York conversion used by both
-resolve/games.py (matching) and spike/selection.py (candidate flags), kept
-here rather than in either of those modules to avoid an import cycle.
+Also holds the shared America/New_York conversion used by
+resolve/games.py (matching), kept here to avoid an import cycle.
 """
 
 from __future__ import annotations

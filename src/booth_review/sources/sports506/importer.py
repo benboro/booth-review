@@ -5,9 +5,8 @@ client on its first live attempt (2025 weeks 0-2, 01-09 Task 2). Per AGENTS.md
 this block is never worked around: instead, the 2025 week pages are saved by
 hand in a browser and imported with `booth-review import 506`, which writes
 each page to exactly the same vault cache path and manifest shape the
-collector would have produced, so a later `booth-review collect 506` run (or
-any RawCache lookup) treats them as already-cached and never re-fetches or
-re-requests the blocked host.
+live fetch would have produced, so any RawCache lookup treats them as
+already cached and never requests the blocked host.
 """
 
 from __future__ import annotations

@@ -60,7 +60,9 @@ any group for its options.
 | `job`, `deploy` | What the scheduled job runs: collect, build, publish, email alerts |
 | `audit`, `freeze`, `review` | Completeness checks, season freezes, and the team and people review tools |
 
-Commands that write to the vault commit and push it unless given `--no-commit`.
+The `collect`, `refresh`, `import`, `build`, `nfl`, `mlb`, `freeze` and `job` commands
+commit and push the vault after writing to it; most take `--no-commit`. The `review`
+tools leave their files uncommitted.
 
 ## Building the site
 
