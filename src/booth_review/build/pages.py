@@ -29,13 +29,6 @@ from booth_review.transport.cache import atomic_write_bytes
 if TYPE_CHECKING:
     from booth_review.contract.models import Freshness, SiteData
 
-CREDIT_ITEMS: tuple[str, str, str] = (
-    "Viewership: RatingsReference.com (CC BY 4.0), modified: filtered and "
-    "joined with crew and game data",
-    "Crews: 506 Sports",
-    "Data provided by CollegeFootballData.com",
-)
-
 NAV: tuple[tuple[str, str], ...] = (
     ("Chart", "index.html"),
     ("Methodology", "methodology.html"),
@@ -293,11 +286,6 @@ def _apply_sport_blocks(text: str, *, sport: str, enabled: bool) -> str:
     if inside:
         raise SiteBuildError(problem)
     return "".join(kept)
-
-
-def _apply_nfl_blocks(text: str, *, nfl: bool) -> str:
-    """The NFL blocks only; kept for callers that predate the sport registry."""
-    return _apply_sport_blocks(text, sport="nfl", enabled=nfl)
 
 
 def _apply_all_sport_blocks(text: str, *, nfl: bool, mlb: bool) -> str:

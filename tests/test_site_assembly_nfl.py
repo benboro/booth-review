@@ -362,7 +362,7 @@ def _tree(root: Path) -> dict[str, bytes]:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
-def _add(out: Path, source: Path = NFL_FIXTURE) -> sa.NflRefreshResult:
+def _add(out: Path, source: Path = NFL_FIXTURE) -> sa.SportRefreshResult:
     return add_nfl_to_site(
         site_out=out, site_src=SITE_SRC, docs=DOCS, nfl_payload=load_nfl_site_payload(source)
     )

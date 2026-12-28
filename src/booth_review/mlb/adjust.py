@@ -12,7 +12,7 @@ No numpy or scipy.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import date
 
 import polars as pl
@@ -23,7 +23,6 @@ __all__ = [
     "band_expectations",
     "mean_se",
     "month_band",
-    "residuals",
     "stakes_band",
     "stakes_band_edges",
     "welch_diff",
@@ -101,20 +100,6 @@ def band_expectations(
         for b in grp:
             out[b] = (n, mean)
     return out
-
-
-def residuals(
-    frame: pl.DataFrame,
-    outcome: str,
-    expectations: Mapping[int, tuple[int, float]],
-    band_col: str = "band",
-) -> pl.Series:
-    """outcome - expected(band) per row; a null outcome, band or unknown band gives null."""
-    out: list[float | None] = []
-    for y, b in zip(frame[outcome].to_list(), frame[band_col].to_list(), strict=True):
-        exp = expectations.get(int(b)) if b is not None else None
-        out.append(None if y is None or exp is None else float(y) - exp[1])
-    return pl.Series(f"{outcome}_resid", out, dtype=pl.Float64)
 
 
 def mean_se(values: pl.Series) -> tuple[int, float | None, float | None]:

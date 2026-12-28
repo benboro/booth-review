@@ -90,7 +90,11 @@ def test_mlb_flag_is_an_exact_compare(value: str, expected: bool) -> None:
 
 def test_registry_order_and_switch_tuple() -> None:
     assert [s.id for s in sa.SPORT_SPECS] == ["cfb", "nfl", "mlb"]
-    assert sa.SITE_SPORTS == (("cfb", "CFB"), ("nfl", "NFL"), ("mlb", "MLB"))
+    assert tuple((s.id, s.label) for s in sa.SPORT_SPECS) == (
+        ("cfb", "CFB"),
+        ("nfl", "NFL"),
+        ("mlb", "MLB"),
+    )
 
 
 @pytest.mark.parametrize("with_nfl", [False, True])
@@ -255,10 +259,3 @@ def test_mlb_blocks_kept_or_dropped() -> None:
 def test_unbalanced_or_nested_mlb_markers_fail_closed(text: str, enabled: bool) -> None:
     with pytest.raises(SiteBuildError, match="MLB marker"):
         pages._apply_all_sport_blocks(text, nfl=False, mlb=enabled)
-
-
-def test_nfl_wrapper_still_works() -> None:
-    text = "a\n<!-- nfl:start -->\nb\n<!-- nfl:end -->\n"
-    assert pages._apply_nfl_blocks(text, nfl=False) == "a\n"
-    with pytest.raises(SiteBuildError, match="NFL marker"):
-        pages._apply_nfl_blocks("<!-- nfl:start -->\n", nfl=True)

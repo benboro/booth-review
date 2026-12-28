@@ -111,18 +111,8 @@ def _stamp(paths: DataPaths, include: Callable[[str], bool]) -> datetime:
     return newest
 
 
-# robots.txt copies of the hosts only NFL collection talks to (CR-03). Ratings
-# Reference's robots.txt is shared by both leagues and stays a CFB input.
-_NFL_ROBOTS_PREFIXES: tuple[str, ...] = tuple(
-    sorted(f"_robots/{host}/" for host, source in HOST_SOURCE.items() if source.startswith("nfl_"))
-)
-
-
-def _is_nfl_input(path: str) -> bool:
-    return path.startswith(("nfl/", *_NFL_ROBOTS_PREFIXES))
-
-
 # Every non-CFB sport's raw tree and host-only robots copies stay out of the CFB stamp.
+# Ratings Reference's robots.txt is shared by every league and stays a CFB input (CR-03).
 _OTHER_SPORT_PREFIXES: tuple[str, ...] = ("nfl/", "mlb/")
 _OTHER_SPORT_ROBOTS_PREFIXES: tuple[str, ...] = tuple(
     sorted(

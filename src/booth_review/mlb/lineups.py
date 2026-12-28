@@ -14,16 +14,6 @@ from dataclasses import dataclass
 
 import polars as pl
 
-LINEUP_COLUMNS: tuple[str, ...] = (
-    "gid",
-    "side",
-    "slot",
-    "player_id",
-    "name",
-    "position",
-    "starter_uncertain",
-)
-
 _SIDES = {0: "away", 1: "home"}
 _PINCH_POSITIONS = (11, 12)
 _PITCHER_POSITION = 1

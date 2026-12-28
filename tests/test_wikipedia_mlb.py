@@ -225,7 +225,7 @@ def test_stacked_analysts_with_notes_pair_with_the_game() -> None:
 def test_mlb_robots_fetch_is_recorded_under_mlb_not_nfl(
     vault_paths, mock_transport_factory
 ) -> None:
-    from booth_review.build.pipeline import _is_nfl_input
+    from booth_review.build.pipeline import _is_other_sport_input
     from booth_review.transport.cache import Manifest
 
     robots = "https://en.wikipedia.org/robots.txt"
@@ -238,5 +238,5 @@ def test_mlb_robots_fetch_is_recorded_under_mlb_not_nfl(
     assert len(rows) == 1
     assert rows[0]["source"] == "mlb_wikipedia"
     assert rows[0]["path"].startswith("mlb/wikipedia/_robots/en.wikipedia.org/")
-    assert not _is_nfl_input(rows[0]["path"])
+    assert _is_other_sport_input(rows[0]["path"])
     assert (vault_paths.raw / rows[0]["path"]).is_file()

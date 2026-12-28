@@ -44,7 +44,7 @@ def _rewrite(ref: Path, name: str, old: str, new: str) -> None:
 
 
 def test_fixture_loads(ref: Path) -> None:
-    assert load_nfl_franchises(ref).ids() >= {"gulls", "otters"}
+    assert set(load_nfl_franchises(ref).names) >= {"gulls", "otters"}
     assert load_nfl_team_crosswalk(ref)
     assert load_nfl_stadiums(ref) == {"FAKE01": "GB", "FAKE02": "DE"}
     assert load_nfl_networks(ref)

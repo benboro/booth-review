@@ -19,7 +19,7 @@ from booth_review.mlb import commands as mlb_commands
 from booth_review.mlb import pipeline
 from booth_review.mlb.collect_cli import load_mlb_rr_windows
 from booth_review.mlb.pipeline import run_mlb_build
-from booth_review.mlb.tables import MLB_TABLES, REVIEW_KEYS
+from booth_review.mlb.tables import MLB_TABLES
 from booth_review.sources.ratingsref.collector import SITEMAP_URL
 
 _TRAIN = 3  # synthetic bundles hold a handful of games, not the 5000 the real table needs
@@ -56,7 +56,15 @@ def test_build_writes_every_table_and_review(git_vault: DataPaths, tmp_path: Pat
 
     for name in MLB_TABLES:
         assert (paths.processed / f"{name}.parquet").is_file(), name
-    for key in REVIEW_KEYS:
+    for key in (
+        "crew_disagreements",
+        "lineups",
+        "nongame",
+        "people",
+        "postseason_map",
+        "rr",
+        "unresolved",
+    ):
         assert (paths.interim / f"review_mlb_{key}.csv").is_file(), key
     assert set(outcome.written) >= {f"processed/{n}.parquet" for n in MLB_TABLES}
     assert not outcome.committed

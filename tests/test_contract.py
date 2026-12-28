@@ -782,7 +782,7 @@ def test_home_spread_pickem_validates_with_either_zero_sign() -> None:
 
 
 def test_crew_source_label_rule_is_shared_with_the_loader() -> None:
-    assert crew_overrides.SOURCE_NAME_MAX_LEN == CREW_SOURCE_LABEL_MAX_LEN
+    assert crew_overrides.crew_source_label_problem is crew_source_label_problem
     assert crew_source_label_problem("Example Network PR") is None
     assert crew_source_label_problem("P" * CREW_SOURCE_LABEL_MAX_LEN) is None
     assert crew_source_label_problem("  ") == "must not be empty"

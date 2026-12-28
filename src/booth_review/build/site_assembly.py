@@ -101,7 +101,6 @@ SPORT_SPECS: tuple[SportSpec, ...] = (
         lambda m: len(m.games.season),
     ),
 )
-SITE_SPORTS: tuple[tuple[str, str], ...] = tuple((s.id, s.label) for s in SPORT_SPECS)
 
 
 def sport_spec(sport_id: str) -> SportSpec:
@@ -177,9 +176,6 @@ class SportRefreshResult:
     replaced: bool
 
 
-NflRefreshResult = SportRefreshResult
-
-
 def load_site_payload(source: Path) -> tuple[SiteData, bytes]:
     """Read and validate `source` against the site-data contract.
 
@@ -251,14 +247,6 @@ def sport_payload_from_bytes(
 def load_nfl_site_payload(source: Path) -> tuple[NflSiteData, bytes]:
     """Read and validate `source` against the NFL site-data contract."""
     model, body = load_sport_payload("nfl", source)
-    return cast(NflSiteData, model), body
-
-
-def nfl_site_payload_from_bytes(
-    raw: bytes, *, name: str = NFL_DATA_FILE
-) -> tuple[NflSiteData, bytes]:
-    """Validate `raw` nfl-data.json bytes against the NFL contract."""
-    model, body = sport_payload_from_bytes("nfl", raw, name=name)
     return cast(NflSiteData, model), body
 
 

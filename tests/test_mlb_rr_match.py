@@ -9,11 +9,12 @@ from pathlib import Path
 import polars as pl
 from mlb_games_support import build_reference
 
+from booth_review.contract.mlb_models import MLB_CAUSES
 from booth_review.flags.era import MeasurementEra
 from booth_review.mlb.games import GAME_SCHEMA
 from booth_review.mlb.listings import game_key
 from booth_review.mlb.reference import MlbNetworkRow, MlbTeamCrosswalkRow
-from booth_review.mlb.rr_match import MLB_RR_CAUSES, RRGameMatch, RRReview, match_mlb_rr
+from booth_review.mlb.rr_match import RRGameMatch, RRReview, match_mlb_rr
 from booth_review.mlb.teams import MlbNetworkResolver, MlbTeamResolver
 from booth_review.sources.ratingsref.parser import RRRecord
 
@@ -263,4 +264,4 @@ def test_composite_and_stray_flag_labels(tmp_path: Path) -> None:
 def test_game_without_record_is_none(tmp_path: Path) -> None:
     m = only(run(tmp_path, ONE, [])[0])
     assert (m.cause, m.viewers, m.record_url, m.viewership_label) == ("none", None, None, "none")
-    assert m.cause in MLB_RR_CAUSES
+    assert m.cause in MLB_CAUSES

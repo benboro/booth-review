@@ -86,15 +86,6 @@ def with_derived(frame: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns(extra) if extra else frame
 
 
-def band_of(abs_spread: float) -> int:
-    """Index of the |spread| band holding this value."""
-    band = 0
-    for i, edge in enumerate(SPREAD_BAND_EDGES):
-        if abs_spread >= edge:
-            band = i
-    return band
-
-
 def _band_expr() -> pl.Expr:
     expr = pl.lit(0, dtype=pl.Int64)
     for i, edge in enumerate(SPREAD_BAND_EDGES[1:], start=1):

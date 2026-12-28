@@ -178,7 +178,6 @@ def test_nfl_layout_paths_and_sources() -> None:
     assert wikipedia_path(2025) == "nfl/wikipedia/2025.html"
     assert wikipedia_url(2025) == "https://en.wikipedia.org/wiki/2025_NFL_season"
     assert NFLVERSE_SCHEDULES_PATH == "nfl/nflverse/schedules/games.csv"
-    assert DataPaths(vault=Path("v")).nfl_raw == Path("v") / "raw" / "nfl"
 
 
 def test_pipeline_build_ships_weeks_and_weekend_stamp_deterministically(

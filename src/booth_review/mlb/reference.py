@@ -102,9 +102,6 @@ class MlbClubs:
     def __contains__(self, club_id: object) -> bool:
         return club_id in self.names
 
-    def ids(self) -> frozenset[str]:
-        return frozenset(self.names)
-
 
 def load_mlb_clubs(reference_dir: Path) -> MlbClubs:
     path = reference_dir / "mlb_clubs.csv"

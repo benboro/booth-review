@@ -150,9 +150,6 @@ class NflFranchises:
     def __contains__(self, franchise_id: object) -> bool:
         return franchise_id in self.names
 
-    def ids(self) -> frozenset[str]:
-        return frozenset(self.names)
-
 
 def load_nfl_franchises(reference_dir: Path) -> NflFranchises:
     path = reference_dir / "nfl_franchises.csv"

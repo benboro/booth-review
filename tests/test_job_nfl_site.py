@@ -543,10 +543,10 @@ def load_nfl_site_payload_bytes(body: bytes) -> bytes:
 def test_refresh_without_a_configured_key_is_a_key_check_item(
     args, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from booth_review.build.site_assembly import NflRefreshResult
+    from booth_review.build.site_assembly import SportRefreshResult
 
-    def refresh(**kwargs: Any) -> NflRefreshResult:
-        return NflRefreshResult(games=1, key_checked=False, replaced=False)
+    def refresh(**kwargs: Any) -> SportRefreshResult:
+        return SportRefreshResult(games=1, key_checked=False, replaced=False)
 
     run = args(
         bootstrap=True, vault_file=_canonical(), build=lambda p: {"games": 1}, refresh=refresh

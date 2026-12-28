@@ -206,10 +206,10 @@ def _full(assets: list[NflverseAsset], bodies: dict[int, bytes]) -> dict:
     return responses
 
 
-def test_plan_pbp_shape(vault_paths, mock_transport_factory) -> None:
+def test_classify_pbp_fetch_shape(vault_paths, mock_transport_factory) -> None:
     col = _collector(vault_paths, mock_transport_factory({}))
     assets = [_asset(2014), _asset(2015)]
-    plan = col.plan_pbp([2014, 2015], assets)
+    plan = col._classify([2014, 2015], assets).to_fetch
     assert len(plan) == 2
     req, asset, exists = plan[0]
     assert req.url == _asset_url(asset)

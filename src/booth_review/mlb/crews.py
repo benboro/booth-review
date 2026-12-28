@@ -42,7 +42,6 @@ from booth_review.sources.wikipedia.mlb_parser import ListCrew
 __all__ = [
     "CREW_COLUMNS",
     "CREW_DISAGREEMENT_COLUMNS",
-    "CREW_SOURCES",
     "FILL_IN_MAX_GAMES",
     "CrewDisagreement",
     "PeopleReview",
@@ -52,9 +51,6 @@ __all__ = [
     "people_review_names",
     "write_crew_disagreements",
 ]
-
-#: Precedence, highest first (D-10, D-19).
-CREW_SOURCES = ("override", "506", "relay", "wikipedia")
 
 #: A play-by-play voice with at most this many games on a network in a season,
 #: while another voice on that network has more, is a fill-in booth.

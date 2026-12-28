@@ -206,11 +206,6 @@ def load_network_accept_lines(reference_dir: Path) -> dict[AcceptKey, int]:
     return accepts
 
 
-def load_network_accepts(reference_dir: Path) -> frozenset[AcceptKey]:
-    """The accepted (source, season, pointer) keys of second_source_network_accepts.csv."""
-    return frozenset(load_network_accept_lines(reference_dir))
-
-
 def load_gate_overrides(reference_dir: Path) -> dict[tuple[str, int], int]:
     """Read second_source_gate_overrides.csv (not required): the user's recorded
     cap on logged misses for one (source, season) (D-02)."""
