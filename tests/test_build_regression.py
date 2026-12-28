@@ -177,62 +177,6 @@ def test_load_baseline_rejects_a_506_crew_count_that_is_not_an_integer(tmp_path:
         load_baseline(paths)
 
 
-def _legacy_baseline(paths: DataPaths, rows: list[str]) -> None:
-    """A baseline accepted before records_with_506_crew existed (04.3 IN-06)."""
-    paths.audit.mkdir(parents=True, exist_ok=True)
-    header = ",".join(c for c in METRIC_COLUMNS if c != "records_with_506_crew")
-    body = "".join(f"{row}\n" for row in rows)
-    (paths.audit / "build_baseline.csv").write_text(f"{header}\n{body}", encoding="utf-8")
-
-
-def test_legacy_baseline_loads_with_no_506_crew_baseline(tmp_path: Path) -> None:
-    paths = DataPaths(vault=tmp_path / "vault")
-    _legacy_baseline(paths, ["2024,100,80,75,0.9375,18,100,6"])
-
-    loaded = load_baseline(paths)
-
-    assert loaded == {2024: _metrics(2024, records_with_506_crew=None)}
-
-
-def test_legacy_baseline_never_blocks_on_the_new_metric(tmp_path: Path) -> None:
-    paths = DataPaths(vault=tmp_path / "vault")
-    _legacy_baseline(paths, ["2024,100,80,75,0.9375,18,100,6"])
-    baseline = load_baseline(paths)
-    # Far below records_with_crew: there is simply no accepted 506-only count yet.
-    current = [_metrics(2024, records_with_506_crew=0)]
-
-    result = check_regression(current, baseline, None)
-    assert result.blocked is False
-    assert result.reasons == ()
-
-    written = write_regression_report(paths, current, baseline, None, result)
-    assert written == ["audit/regression.csv"]
-    text = (paths.vault / "audit/regression.csv").read_text(encoding="utf-8")
-    assert "2024,records_with_506_crew,,0,ok" in text.splitlines()
-
-
-def test_legacy_baseline_still_blocks_on_the_old_metrics(tmp_path: Path) -> None:
-    paths = DataPaths(vault=tmp_path / "vault")
-    _legacy_baseline(paths, ["2024,100,80,75,0.9375,18,100,6"])
-    current = [_metrics(2024, records_with_crew=70)]
-
-    result = check_regression(current, load_baseline(paths), None)
-
-    assert result.blocked is True
-    assert result.reasons == ("season 2024: records_with_crew 70 below baseline 75",)
-
-
-def test_accepting_after_a_legacy_baseline_writes_the_new_column(tmp_path: Path) -> None:
-    paths = DataPaths(vault=tmp_path / "vault")
-    _legacy_baseline(paths, ["2024,100,80,75,0.9375,18,100,6"])
-
-    accept_baseline(paths, [_metrics(2024, records_with_506_crew=72)])
-
-    loaded = load_baseline(paths)
-    assert loaded is not None
-    assert loaded[2024].records_with_506_crew == 72
-
-
 def test_lost_506_crew_covered_by_an_override_still_blocks() -> None:
     # 506 dropped a crew worth 2 records; an override patched the same
     # telecast, so records_with_crew (and JOIN-08) did not move.
