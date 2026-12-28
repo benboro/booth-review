@@ -105,7 +105,6 @@ from booth_review.sources.aa.feed import (
 from booth_review.sources.aa.importer import AaImporter, AaImportResult, WeekRef
 from booth_review.sources.base import BatchSummary, run_requests
 from booth_review.sources.cfbd.collector import ENDPOINTS, CfbdCollector
-from booth_review.sources.cfbd.parser import parse_games
 from booth_review.sources.espnpr.importer import (
     LISTING_MESSAGE,
     EspnPrImporter,
@@ -169,20 +168,6 @@ from booth_review.sources.sports506.importer import (
 from booth_review.sources.tvrg.collector import TvrgCollector
 from booth_review.sources.wikipedia.collector import WikipediaCollector
 from booth_review.sources.wikipedia.mlb_collector import MlbWikipediaCollector
-from booth_review.spike.inventory import run_inventory
-from booth_review.spike.join import (
-    build_join_rows,
-    finalize,
-    load_rr_sitemap_entries,
-    write_outputs,
-)
-from booth_review.spike.selection import (
-    build_candidates,
-    load_selection,
-    replace_games,
-    save_selection,
-    select_games,
-)
 from booth_review.transport.budget import BudgetSummary, CfbdBudget, InfoSnapshot
 from booth_review.transport.cache import atomic_write_bytes
 from booth_review.transport.types import FetchResponse
@@ -469,26 +454,6 @@ def build_parser() -> argparse.ArgumentParser:
     pknownimp.add_argument("--from", dest="from_file", required=True, type=Path)
     pknownimp.add_argument("--force", action="store_true")
     pknownimp.add_argument("--no-commit", action="store_true")
-
-    spike = sub.add_parser("spike", help="spike-only analysis commands (SPIKE-03/04)")
-    spike_sub = spike.add_subparsers(dest="spike_command", required=True)
-    spike_inventory = spike_sub.add_parser(
-        "inventory", help="rebuild source inventories and the pregame-measure report from raw"
-    )
-    spike_inventory.add_argument("--no-commit", action="store_true")
-
-    spike_join = spike_sub.add_parser(
-        "join", help="build/finalize the SPIKE-02 20-game hand-join outputs (D-06/D-09)"
-    )
-    spike_join.add_argument("--reselect", action="store_true")
-    spike_join.add_argument(
-        "--replace-rows",
-        type=_parse_row_list,
-        default=None,
-        help="comma-separated 1-based rows of selection.csv to swap for new games",
-    )
-    spike_join.add_argument("--finalize", action="store_true")
-    spike_join.add_argument("--no-commit", action="store_true")
 
     audit = sub.add_parser("audit", help="D-05 completeness audit")
     audit_sub = audit.add_subparsers(dest="audit_command", required=True)
@@ -782,13 +747,6 @@ def _run_and_commit(
 
 def _identity(url: str) -> str:
     return url
-
-
-def _parse_row_list(text: str) -> list[int]:
-    try:
-        return [int(part) for part in text.split(",") if part.strip()]
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"expected comma-separated row numbers: {text}") from exc
 
 
 def _cfbd_url_display(url: str) -> str:
@@ -2044,73 +2002,6 @@ def _import_known(args: argparse.Namespace) -> int:
     return 0
 
 
-# -- spike inventory ----------------------------------------------------------------------
-
-
-def _spike_inventory(args: argparse.Namespace) -> int:
-    """Rebuild the SPIKE-03/04 reports from data already cached in the vault.
-
-    Builds no PoliteClient (there is nothing to fetch): only checks the vault
-    is a real, pushable git working copy, then calls run_inventory.
-    """
-    paths = DataPaths.from_env()
-    VaultRepo(paths.vault).check()
-    run_inventory(paths, commit=not args.no_commit)
-    return 0
-
-
-# -- spike join ---------------------------------------------------------------------------
-
-_SPIKE_JOIN_SEASON = 2025
-
-
-def _spike_join(args: argparse.Namespace) -> int:
-    """Build (or finalize) the SPIKE-02 hand-join outputs from data already
-    cached in the vault. Builds no PoliteClient: only checks the vault is a
-    real, pushable git working copy, then reads/writes data/vault/spike/.
-    """
-    paths = DataPaths.from_env()
-    vault = VaultRepo(paths.vault)
-    vault.check()
-
-    if args.finalize:
-        result = finalize(paths)
-        verdict = "PASS" if result["passed"] else "FAIL"
-        print(
-            f"confirmed {result['confirmed']}, corrected {result['corrected']}, "
-            f"rejected {result['rejected']}"
-        )
-        print(f"join rate {result['confirmed']}/{result['total']}: D-09 (80%) {verdict}")
-        if not args.no_commit:
-            counts = {"confirmed": cast(int, result["confirmed"])}
-            vault.commit_batch(
-                batch_message("spike", "join-final", str(_SPIKE_JOIN_SEASON), counts)
-            )
-        return 0
-
-    selection_path = paths.spike / "selection.csv"
-    selections = None if args.reselect else load_selection(selection_path)
-    if selections is None or args.replace_rows:
-        games_path = paths.raw / "cfbd" / "games" / f"{_SPIKE_JOIN_SEASON}.json"
-        games = parse_games(games_path.read_bytes())
-        rr_entries = load_rr_sitemap_entries(paths)
-        candidates = build_candidates(games, rr_entries)
-        if selections is not None and args.replace_rows:
-            selections = replace_games(selections, args.replace_rows, candidates)
-        else:
-            selections = select_games(candidates)
-        save_selection(selection_path, selections)
-
-    rows = build_join_rows(paths, selections)
-    write_outputs(paths, rows, selections)
-    print(f"selected {len(selections)}, rows {len(rows)}")
-    if not args.no_commit:
-        vault.commit_batch(
-            batch_message("spike", "join", str(_SPIKE_JOIN_SEASON), {"rows": len(rows)})
-        )
-    return 0
-
-
 # -- audit overrides -----------------------------------------------------------------------
 
 
@@ -2883,12 +2774,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.source == "known":
                 return _import_known(args)
             raise AssertionError(f"unknown import source: {args.source!r}")
-        if args.command == "spike":
-            if args.spike_command == "inventory":
-                return _spike_inventory(args)
-            if args.spike_command == "join":
-                return _spike_join(args)
-            raise AssertionError(f"unknown spike command: {args.spike_command!r}")
         if args.command == "audit":
             if args.audit_command == "completeness":
                 return _audit_completeness(args)

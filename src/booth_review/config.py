@@ -109,10 +109,6 @@ class DataPaths:
         return self.vault / "ledger"
 
     @property
-    def spike(self) -> Path:
-        return self.vault / "spike"
-
-    @property
     def manifest(self) -> Path:
         return self.ledger / "requests.jsonl"
 
