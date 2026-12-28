@@ -206,7 +206,7 @@ _PICK_JS = """() => {
 
 
 def test_tooltip_lines_with_excitement_y(guarded_page: Page, open_app: OpenApp) -> None:
-    from test_site_chart import _hover_dot, _use_plotly_tooltip
+    from test_site_chart import _hover_dot
 
     page = guarded_page
     open_app(page, "?y=excitement")
@@ -221,20 +221,6 @@ def test_tooltip_lines_with_excitement_y(guarded_page: Page, open_app: OpenApp) 
         "document.getElementById('chart-tooltip').innerText.includes('No public rating; ')"
     )
     assert "; Excitement: " in page.inner_text("#chart-tooltip")
-
-    _use_plotly_tooltip(page)
-    hover = page.evaluate(
-        """(i) => {
-          for (const t of document.getElementById('chart').data) {
-            if (!t.customdata) continue;
-            const k = t.customdata.indexOf(i);
-            if (k !== -1 && t.text && t.text[k]) return String(t.text[k]);
-          }
-          return '';
-        }""",
-        picks["rated"],
-    )
-    assert "; Excitement: " in hover
 
 
 _SUMMARY_JS = """() => ({

@@ -767,22 +767,21 @@ def test_sideline_role_crew_shows_in_table_and_hover(
         assert pill.get_attribute("data-role") == "unknown"
         assert (pill.text_content() or "") == "Sideline"
 
-    # D-22: the default TOOLTIP_MODE ('html') carries no `text` array on any
-    # trace -- the custom tooltip renders straight from `tooltipModel`
-    # instead. Switch to the `'plotly'` fallback path to read the
-    # hovertemplate `text` array this check was written against (see
-    # test_site_chart.py's `_use_plotly_tooltip` for the same pattern).
-    guarded_page.evaluate("window.__testHooks.setTooltipMode('plotly')")
-    guarded_page.wait_for_function(
-        "document.getElementById('chart').data.at(-1).hovertemplate === '%{text}<extra></extra>'"
+    crews: list[list[str]] = guarded_page.evaluate(
+        """async () => {
+          const T = await import(new URL('./modules/tooltip.js', location.href).href);
+          return document.getElementById('chart').data.at(-1).customdata.map((i) => {
+            const el = document.createElement('div');
+            const model = T.tooltipModel(window.__testHooks.data, i, { axis: 'spread' });
+            T.renderTooltipContent(el, model, 'light');
+            return [...el.querySelectorAll('.crew-line, .crew-missing')].map((n) => n.textContent);
+          });
+        }"""
     )
-    hover_texts: list[str] = guarded_page.evaluate(
-        "() => document.getElementById('chart').data.at(-1).text"
-    )
-    assert len(hover_texts) == 3
-    for text in hover_texts:
-        assert "Robin Teague (Sideline)" in text
-        assert "Crew not recorded" not in text
+    assert len(crews) == 3
+    for crew in crews:
+        assert "Robin TeagueSideline" in crew
+        assert "Crew not recorded" not in crew
 
 
 def test_table_row_click_and_enter_open_the_panel_no_details_column(
@@ -1207,7 +1206,7 @@ def test_viewers_header_notes_unrated_sort_last(
     assert th.get_attribute("aria-description") == note
 
 
-def test_tooltip_model_and_hover_text_for_unrated_games(
+def test_tooltip_model_for_unrated_games(
     guarded_page: Page, open_app: Callable[[Page, str], None]
 ) -> None:
     """D-04/D-10: the viewers line becomes 'No public rating . {cause}'."""
@@ -1215,24 +1214,20 @@ def test_tooltip_model_and_hover_text_for_unrated_games(
     lines = guarded_page.evaluate(
         """async () => {
           const T = await import(new URL('./modules/tooltip.js', location.href).href);
-          const C = await import(new URL('./modules/chart.js', location.href).href);
           const data = window.__testHooks.data;
           const m = (i) => T.tooltipModel(data, i, { axis: 'spread' });
           return {
-            u15: m(15).viewersLine, u12: m(12).viewersLine, c12: m(12).crewLines,
+            u15: m(15).viewersLine, u12: m(12).viewersLine, c12: m(12).crew,
             u19: m(19).viewersLine, u13: m(13).viewersLine, rated: m(0).viewersLine,
-            hover: C.hoverText ? C.hoverText(data, 15, { axis: 'spread', theme: 'light' }) : null,
           };
         }"""
     )
     assert lines["u15"] == "No public rating; Stream Plus games are rarely rated"
     assert lines["u12"] == "No public rating; no figure was published"
-    assert lines["c12"] == ["Crew not recorded"]
+    assert lines["c12"] == []
     assert lines["u19"] == "No public rating; viewership not posted yet"
     assert lines["u13"] == "No public rating; no figure found in our 2021\u201324 sources"
     assert lines["rated"].startswith("Viewers: ")
-    if lines["hover"] is not None:
-        assert "No public rating; Stream Plus games are rarely rated" in lines["hover"]
 
 
 def test_panel_and_tooltip_trim_the_viewer_zero_while_the_table_keeps_it(

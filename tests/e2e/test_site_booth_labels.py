@@ -38,13 +38,6 @@ async ([i]) => {
 }
 """
 
-_HOVER_JS = """
-async ([i]) => {
-  const { hoverText } = await import(new URL('./modules/chart.js', location.href).href);
-  return hoverText(window.__testHooks.data, i, { axis: 'spread', y: 'viewers', theme: 'light' });
-}
-"""
-
 
 def _open(
     page: Page, serve_booths: Callable[[Page], None], open_app: Callable[[Page, str], None]
@@ -108,14 +101,6 @@ def test_other_and_untiered_show_nothing(
     assert guarded_page.locator("#chart-tooltip .tooltip-booth").count() == 0
     guarded_page.evaluate(f"window.__testHooks.openPanel({index})")
     assert guarded_page.locator(".panel-booth").count() == 0
-
-
-def test_fallback_hover_text_matches(
-    guarded_page: Page, serve_booths: Callable[[Page], None], open_app: Callable[[Page, str], None]
-) -> None:
-    _open(guarded_page, serve_booths, open_app)
-    assert "No. 2 FOX crew, 2026" in guarded_page.evaluate(_HOVER_JS, [9])
-    assert "crew, 20" not in guarded_page.evaluate(_HOVER_JS, [4])
 
 
 def test_compare_mode_still_shows_line(

@@ -339,8 +339,8 @@ def test_write_pages_writes_both_files(tmp_path: Path) -> None:
 
 _METHODOLOGY_MD = REPO_ROOT / "docs" / "methodology.md"
 
-# Tooltip-only facts moved to the detail panel in 628784b (chart.js
-# `hoverText`): the time slot, the era/measurement label, and the flags.
+# Tooltip-only facts moved to the detail panel in 628784b: the time slot, the
+# era/measurement label, and the flags.
 _NOT_IN_HOVER_RE = re.compile(r"\bslots?\b|\beras?\b|Adobe|\bflags?\b", re.IGNORECASE)
 
 

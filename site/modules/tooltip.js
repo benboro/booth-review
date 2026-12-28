@@ -1,15 +1,11 @@
 /**
- * Custom HTML hover tooltip (D-22, SITE-25, SITE-26): the default
- * `TOOLTIP_MODE` in `chart.js` swaps Plotly's own pseudo-HTML hover label
- * (which can't draw a filled background) for a small `position: fixed`
+ * Custom HTML hover tooltip (D-22, SITE-25, SITE-26): replaces Plotly's own
+ * pseudo-HTML hover label (which can't draw a logo) with a small `position: fixed`
  * tooltip built here, positioned next to the hovered dot, whose network
  * networks render as logos (or a name) through `network.js`.
  *
- * `tooltipModel` is the pure, DOM-free content decision shared by both
- * tooltip paths: this module's `renderTooltipContent` (html mode) and
- * `chart.js`'s `hoverText` (the plotly-hovertemplate fallback mode) build
- * their own output from the same model, so the two paths can never drift on
- * which lines/order/content they show.
+ * `tooltipModel` is the pure, DOM-free content decision;
+ * `renderTooltipContent` draws it.
  *
  * DOM is built only with createElement/textContent/replaceChildren -- never
  * any markup-injecting DOM API (T-04.1-25), matching panel.js/filters.js/
@@ -37,7 +33,7 @@ import { crewBox } from './panel-parts.js';
 import { rankBadge } from './rank-badge.js';
 import { fillWrappingMatchup } from './matchup-wrap.js';
 import { apKickoff } from './weekend.js';
-import { makeRolePill, nameWithRoles, roleKey, ROLE_PILL_TEXT } from './pill.js';
+import { makeRolePill, nameWithRoles } from './pill.js';
 import {
   FAMILY_COLORS,
   MAP_DOT_NEUTRAL,
@@ -75,12 +71,11 @@ const EDGE_MARGIN = 8;
  * and any scoring-source note are panel-only (SITE-25) -- never repeated
  * here. `dateText` is the date and kickoff only; `gameType` the named-game
  * marker, which `renderTooltipContent` draws as decorative `icons` followed by
- * the visible `text` on its own line (`chart.js#hoverText`, the text-only
- * fallback that can't draw an SVG, puts `text` on its own line too).
+ * the visible `text` on its own line.
  * @param {object} data - a `prepareData` result.
  * @param {number} i - telecast index.
  * @param {{axis: "spread"|"excitement", y?: "viewers"|"excitement"|"points"|"margin", selected?: Set<number>}} opts
- * @returns {{crew: {name: string, role: string, selected: boolean}[], title: string, dateText: string, gameType: {icons: ("bowl"|"playoff"|"rivalry")[], text: string}|null, networks: {id: string, name: string, family: string}[], crewLines: string[], viewersLine: string, axisLine: string, scoreLine: string|null}}
+ * @returns {{crew: {name: string, role: string, selected: boolean}[], title: string, dateText: string, gameType: {icons: ("bowl"|"playoff"|"rivalry")[], text: string}|null, networks: {id: string, name: string, family: string}[], viewersLine: string, axisLine: string, scoreLine: string|null}}
  */
 export function tooltipModel(data, i, { axis, y = 'viewers', selected = new Set() }) {
   const t = data.t;
@@ -103,8 +98,6 @@ export function tooltipModel(data, i, { axis, y = 'viewers', selected = new Set(
   }));
 
   const crew = crewEntries(data, i, { mainOnly: true, selected });
-  const crewLines = crew.map((entry) => `${entry.name} (${ROLE_PILL_TEXT[roleKey(entry.role)]})`);
-  if (crewLines.length === 0) crewLines.push('Crew not recorded');
 
   const viewersLine = data.rated[i] ? `Viewers: ${formatViewersProse(t.viewers[i])}` : noRatingLine(data, i);
   // D-17: on Spread x with Excitement y the line shows both plotted measures,
@@ -120,7 +113,7 @@ export function tooltipModel(data, i, { axis, y = 'viewers', selected = new Set(
   const boothLine = boothLabel(data, i);
 
   const season = t.season?.[i] ?? null;
-  return { boothLine, title, dateText, gameType, networks, season, crew, crewLines, viewersLine, axisLine, scoreLine };
+  return { boothLine, title, dateText, gameType, networks, season, crew, viewersLine, axisLine, scoreLine };
 }
 
 /**

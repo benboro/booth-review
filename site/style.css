@@ -2261,7 +2261,7 @@ input[type="checkbox"] {
 
 /* ---------- Chart tooltip (D-22) ---------- */
 
-/* The default TOOLTIP_MODE 'html' tooltip (site/modules/tooltip.js),
+/* The HTML tooltip (site/modules/tooltip.js),
    replacing Plotly's own hover label so a network name can render as a real
    filled pill (SITE-26). `pointer-events: none` so it can never steal hover
    or a click from the dots underneath it. */

@@ -270,7 +270,7 @@ def test_axes_agree_on_the_capped_range(
     assert got["xx"] == got["yx"] == ["4", "6", "8", "10", "12+"]
 
 
-def test_true_value_survives_in_tooltip_hover_and_panel(
+def test_true_value_survives_in_tooltip_and_panel(
     guarded_page: Page, open_app: Callable[[Page, str], None], fixture_raw: dict[str, Any]
 ) -> None:
     raw = _mutated(fixture_raw)
@@ -278,20 +278,15 @@ def test_true_value_survives_in_tooltip_hover_and_panel(
     open_app(guarded_page, "?axis=excitement")
     got = guarded_page.evaluate(
         """async (i) => {
-          const C = await import('./modules/chart.js');
           const T = await import('./modules/tooltip.js');
           const d = window.__testHooks.data;
           return {
-            x: C.hoverText(d, i, { axis: 'excitement', y: 'viewers', theme: 'light' }),
-            y: C.hoverText(d, i, { axis: 'spread', y: 'excitement', theme: 'light' }),
             lineX: T.tooltipModel(d, i, { axis: 'excitement', y: 'viewers' }).axisLine,
             lineY: T.tooltipModel(d, i, { axis: 'spread', y: 'excitement' }).axisLine,
           };
         }""",
         _PINNED,
     )
-    assert "Excitement: 23.2" in got["x"]
-    assert "Excitement: 23.2" in got["y"]
     assert got["lineX"] == "Excitement: 23.2"
     assert got["lineY"].endswith("Excitement: 23.2")
     guarded_page.evaluate(f"window.__testHooks.openPanel({_PINNED})")
