@@ -74,7 +74,7 @@ def _runtime(
     budget = CfbdBudget(paths.cfbd_ledger, floor=floor, max_calls=max_calls, now=now)
     freeze = FreezeGuard.load(paths.frozen)
     cache = RawCache(paths, client, guards=[budget], freeze=freeze)
-    vault = VaultRepo(paths.vault)
+    vault = VaultRepo(paths.vault, sleep=lambda seconds: None)
     return Runtime(paths=paths, client=client, cache=cache, budget=budget, vault=vault)
 
 

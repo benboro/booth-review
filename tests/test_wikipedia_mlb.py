@@ -231,7 +231,8 @@ def test_mlb_robots_fetch_is_recorded_under_mlb_not_nfl(
     robots = "https://en.wikipedia.org/robots.txt"
     page = mlb_wikipedia_url(2014)
     handle = mock_transport_factory({robots: (404, b"nf", {}), page: (200, b"<html></html>", {})})
-    cache = RawCache(vault_paths, PoliteClient(transport=handle.transport, clock=lambda: 0.0))
+    client = PoliteClient(transport=handle.transport, clock=lambda: 0.0, sleep=lambda seconds: None)
+    cache = RawCache(vault_paths, client)
     MlbWikipediaCollector(cache).run([2014])
 
     rows = [e for e in Manifest(vault_paths.manifest).entries() if e["kind"] == "robots"]
