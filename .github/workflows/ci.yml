@@ -83,8 +83,8 @@ jobs:
           fi
 
   e2e:
-    # The browser suite split four ways (tests/e2e/conftest.py hashes each
-    # test id into one shard), so the shards run in parallel instead of one
+    # The browser suite split four ways (tests/e2e/e2e_shards.py gives each
+    # test file to one shard), so the shards run in parallel instead of one
     # ~28-minute job. Together they run every e2e test exactly once.
     # !cancelled() lets e2e run when the gate was skipped (a pull request) or failed.
     needs: e2e-gate

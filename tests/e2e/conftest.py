@@ -32,7 +32,6 @@ import subprocess
 import sys
 import threading
 import time
-import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -40,6 +39,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from crews_fixture import build_crews_raw
+from e2e_shards import assign_shards, file_name, load_durations
 from nfl_crews_fixture import build_nfl_crews_raw
 from playwright.sync_api import Browser, ConsoleMessage, Error, Page, Playwright, Route, expect
 
@@ -868,20 +868,24 @@ def _shard_spec() -> tuple[int, int] | None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Splits the e2e suite across CI shards by a stable hash of each test id.
+    """Splits the e2e suite across CI shards by test file, balanced on recorded
+    durations (tests/e2e/e2e_shards.py).
 
     Every xdist worker computes the same split, so each shard runs a fixed,
-    disjoint slice and together the shards run every test exactly once.
+    disjoint slice and together the shards run every test exactly once. Unit tests
+    may still be in `items` here; `-m e2e` deselects them.
     """
     spec = _shard_spec()
     if spec is None:
         return
     index, total = spec
+    files = {file_name(item.nodeid) for item in items if item.get_closest_marker("e2e")}
+    shards = assign_shards(files, load_durations(), total)
     keep: list[pytest.Item] = []
     drop: list[pytest.Item] = []
     for item in items:
-        bucket = zlib.crc32(item.nodeid.encode("utf-8")) % total
-        (keep if bucket == index - 1 else drop).append(item)
+        # An item without the e2e marker has no shard and stays for `-m` to drop.
+        (keep if shards.get(file_name(item.nodeid), index) == index else drop).append(item)
     if drop:
         config.hook.pytest_deselected(items=drop)
         items[:] = keep
