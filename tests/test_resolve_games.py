@@ -1,6 +1,4 @@
-"""Tests for resolve/games.py: match_506, match_rr, and is_fbs_game, and
-resolve/crew.py's resolve_crew, all promoted from spike/join.py in Phase 3
-(JOIN-02, JOIN-03, JOIN-07).
+"""Tests for resolve/games.py: match_506 and is_fbs_game (JOIN-02, JOIN-07).
 
 Fixtures: tests/fixtures/spike/506_wk-*.html (invented crews and matchups,
 D-07).
@@ -11,10 +9,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from booth_review.resolve.crew import resolve_crew
-from booth_review.resolve.games import is_fbs_game, match_506, match_rr
+from booth_review.resolve.games import is_fbs_game, match_506
 from booth_review.sources.cfbd.parser import CfbdGame
-from booth_review.sources.ratingsref.parser import RRClaim, RRRecord, RRTelecast
 from booth_review.sources.sports506.parser import parse_week_page
 
 FIXTURES = Path(__file__).parent / "fixtures" / "spike"
@@ -142,100 +138,6 @@ def test_match_506_ambiguous_when_several_games_qualify_as_partial() -> None:
     assert result.listings == ()
 
 
-# -- games.match_rr ----------------------------------------------------------------------
-
-
-def _rr_record(
-    telecast_id: str,
-    *,
-    event_date: str,
-    teams: list[str],
-    networks: list[str],
-    claims: list[RRClaim] | None = None,
-) -> RRRecord:
-    return RRRecord(
-        telecast=RRTelecast(
-            id=telecast_id,
-            event_date=event_date,  # type: ignore[arg-type]
-            title=telecast_id,
-            networks=networks,
-            teams=teams,
-            kind="game",
-            tier=2,
-        ),
-        claims=claims or [],
-    )
-
-
-def test_match_rr_exact_on_team_pair_and_date() -> None:
-    record = _rr_record(
-        "cfb-example-sample-2025-09-13",
-        event_date="2025-09-13",
-        teams=["cfb-example", "cfb-sample"],
-        networks=["ESPN"],
-    )
-    game = _game(1, away="Example", home="Sample", start_et_iso="2025-09-13T12:00:00-04:00")
-    result = match_rr(game, [record])
-    assert result.confidence == "exact"
-    assert result.records == (record,)
-
-
-def test_match_rr_keeps_duplicate_records() -> None:
-    record_a = _rr_record(
-        "cfb-example-sample-2025-09-13",
-        event_date="2025-09-13",
-        teams=["cfb-example", "cfb-sample"],
-        networks=["ESPN"],
-    )
-    record_b = _rr_record(
-        "cfb-sample-example-2025-09-13",
-        event_date="2025-09-13",
-        teams=["cfb-sample", "cfb-example"],
-        networks=["ESPN"],
-    )
-    game = _game(1, away="Example", home="Sample", start_et_iso="2025-09-13T12:00:00-04:00")
-    result = match_rr(game, [record_a, record_b])
-    assert result.confidence == "exact"
-    assert len(result.records) == 2
-
-
-def test_match_rr_date_shift() -> None:
-    record = _rr_record(
-        "cfb-example-sample-2025-09-14",
-        event_date="2025-09-14",
-        teams=["cfb-example", "cfb-sample"],
-        networks=["ESPN"],
-    )
-    game = _game(1, away="Example", home="Sample", start_et_iso="2025-09-13T12:00:00-04:00")
-    result = match_rr(game, [record])
-    assert result.confidence == "date-shift"
-
-
-def test_match_rr_partial_on_shared_tokens() -> None:
-    record = _rr_record(
-        "cfb-example-ridge-sample-vale-2025-09-13",
-        event_date="2025-09-13",
-        teams=["cfb-example-ridge", "cfb-sample-vale"],
-        networks=["ESPN"],
-    )
-    game = _game(1, away="Example", home="Sample", start_et_iso="2025-09-13T12:00:00-04:00")
-    result = match_rr(game, [record])
-    assert result.confidence == "partial"
-
-
-def test_match_rr_none_when_nothing_matches() -> None:
-    record = _rr_record(
-        "cfb-other-team-another-team-2025-01-01",
-        event_date="2025-01-01",
-        teams=["cfb-other-team", "cfb-another-team"],
-        networks=["ESPN"],
-    )
-    game = _game(1, away="Example", home="Sample", start_et_iso="2025-09-13T12:00:00-04:00")
-    result = match_rr(game, [record])
-    assert result.confidence == "none"
-    assert result.records == ()
-
-
 # -- games.is_fbs_game --------------------------------------------------------------------
 
 
@@ -282,22 +184,3 @@ def test_is_fbs_game_false_when_both_classifications_are_none() -> None:
         away_classification=None,
     )
     assert is_fbs_game(game) is False
-
-
-# -- crew.resolve_crew --------------------------------------------------------------------
-
-
-def test_resolve_crew_prefers_main_feed_matching_rr_network() -> None:
-    listings = _week_listings("506_wk-B.html", "B")
-    game_listings = [ln for ln in listings if ln.away_raw == "Thornfield"]
-    result = resolve_crew(game_listings, ["ESPN", "ESPN2", "ESPNU"])
-    assert result.crew == "Chris Fielding, Jordan Sample, Casey Vale"
-    assert "alt" in result.notes
-    assert "spanish" in result.notes
-
-
-def test_resolve_crew_falls_back_to_first_main_listing() -> None:
-    listings = _week_listings("506_wk-01.html", "1")
-    game_listings = [ln for ln in listings if ln.away_raw == "Boulderpass"]
-    result = resolve_crew(game_listings, ["SOME OTHER NETWORK"])
-    assert result.crew == "Pat Example, J.D. Case Jr."

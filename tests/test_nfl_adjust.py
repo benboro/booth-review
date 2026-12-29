@@ -15,7 +15,6 @@ from booth_review.nfl.adjust import (
     VIEWERSHIP_MIN_N_PER_TERM,
     VIEWERSHIP_PREDICTORS,
     band_expectations,
-    band_of,
     mean_se,
     ols_fit,
     ols_multi,
@@ -55,14 +54,6 @@ def test_constants() -> None:
     assert VIEWERSHIP_FALLBACKS[0] == VIEWERSHIP_PREDICTORS
     assert VIEWERSHIP_FALLBACKS[1:] == (("abs_spread", "excitement_score"), ("abs_spread",))
     assert VIEWERSHIP_MIN_N_PER_TERM == 5
-
-
-@pytest.mark.parametrize(
-    ("value", "band"),
-    [(0.0, 0), (2.99, 0), (3.0, 1), (6.49, 1), (6.5, 2), (9.99, 2), (10.0, 3), (24.0, 3)],
-)
-def test_band_of(value: float, band: int) -> None:
-    assert band_of(value) == band
 
 
 def test_band_expectations_use_absolute_spread_and_margin() -> None:

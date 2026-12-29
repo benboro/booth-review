@@ -9,7 +9,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from booth_review.mlb.lineups import LINEUP_COLUMNS, LineupReview, starting_lineups
+from booth_review.mlb.lineups import LineupReview, starting_lineups
 from booth_review.sources.retrosheet import loader
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mlb" / "retrosheet"
@@ -21,6 +21,17 @@ def make_zip() -> bytes:
         for kind in ("gameinfo", "plays", "allplayers"):
             archive.writestr(f"2020{kind}.csv", (FIXTURES / f"{kind}_synthetic.csv").read_bytes())
     return buffer.getvalue()
+
+
+LINEUP_COLUMNS = (
+    "gid",
+    "side",
+    "slot",
+    "player_id",
+    "name",
+    "position",
+    "starter_uncertain",
+)
 
 
 @pytest.fixture(scope="module")

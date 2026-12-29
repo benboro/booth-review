@@ -1,4 +1,4 @@
-"""The `booth-review` console script: `collect 506|ratingsref|cfbd`, `build`,
+"""The `booth-review` console script: `collect ratingsref|cfbd`, `build`,
 `site`, and `budget`.
 
 A single argparse-based entry point (D-15); every subcommand goes through
@@ -35,8 +35,6 @@ from booth_review.audit.overrides import (
     release_problems,
     safe_loader_message,
 )
-from booth_review.build import combined as build_combined
-from booth_review.build import sample as build_sample
 from booth_review.build.pipeline import BuildOutcome, run_build
 from booth_review.build.site_assembly import (
     SiteBuildResult,
@@ -70,9 +68,13 @@ from booth_review.job.runner import (
     JOB_CFBD_SCHEDULE_MAX_CALLS,
     JobRunResult,
     ScheduledJob,
+    _partial_counts,
+    _partial_refresh_counts,
 )
 from booth_review.mlb.collect_cli import (
     MLB_RR_WINDOWS_MISSING,
+    _positive_int,
+    _season_label,
     add_mlb_collect_parsers,
     clip_windows,
     load_mlb_rr_windows,
@@ -88,9 +90,8 @@ from booth_review.nfl.commands import add_nfl_parser, run_nfl_command
 from booth_review.people import review as people_review
 from booth_review.reference import reference_dir
 from booth_review.resolve import diagnose as resolve_diagnose
-from booth_review.resolve import network_diagnose
 from booth_review.runtime import Runtime, build_runtime
-from booth_review.seasons import season_of, season_window
+from booth_review.seasons import current_season, season_window
 from booth_review.sources.aa.collector import AaCollector
 from booth_review.sources.aa.crews import CREWS_SEASON, fetch_week_crews
 from booth_review.sources.aa.feed import (
@@ -105,7 +106,6 @@ from booth_review.sources.aa.feed import (
 from booth_review.sources.aa.importer import AaImporter, AaImportResult, WeekRef
 from booth_review.sources.base import BatchSummary, run_requests
 from booth_review.sources.cfbd.collector import ENDPOINTS, CfbdCollector
-from booth_review.sources.cfbd.parser import parse_games
 from booth_review.sources.espnpr.importer import (
     LISTING_MESSAGE,
     EspnPrImporter,
@@ -157,7 +157,6 @@ from booth_review.sources.smw.importer import (
     list_chart_pngs,
     season_dir,
 )
-from booth_review.sources.sports506.collector import Sports506Collector
 from booth_review.sources.sports506.importer import (
     MLB_PROFILE,
     NFL_PROFILE,
@@ -169,37 +168,13 @@ from booth_review.sources.sports506.importer import (
 from booth_review.sources.tvrg.collector import TvrgCollector
 from booth_review.sources.wikipedia.collector import WikipediaCollector
 from booth_review.sources.wikipedia.mlb_collector import MlbWikipediaCollector
-from booth_review.spike.inventory import run_inventory
-from booth_review.spike.join import (
-    build_join_rows,
-    finalize,
-    load_rr_sitemap_entries,
-    write_outputs,
-)
-from booth_review.spike.selection import (
-    build_candidates,
-    load_selection,
-    replace_games,
-    save_selection,
-    select_games,
-)
 from booth_review.transport.budget import BudgetSummary, CfbdBudget, InfoSnapshot
 from booth_review.transport.cache import atomic_write_bytes
 from booth_review.transport.types import FetchResponse
 from booth_review.vault import VaultRepo, batch_message
 
-logger = logging.getLogger("booth_review.cli")
-
 _SEASON_SPEC_RE = re.compile(r"^\d{4}(-\d{4})?$")
 _MIN_SEASON = 2013
-
-
-def _current_season_ceiling() -> int:
-    """The latest season that can have any games yet, per the project's
-    July-June season window (booth_review.seasons.season_of) rather than
-    the bare calendar year -- e.g. February 2026 is still season 2025.
-    """
-    return season_of(datetime.now(UTC).date())
 
 
 def parse_season_spec(text: str) -> list[int]:
@@ -218,7 +193,7 @@ def parse_season_spec(text: str) -> list[int]:
         start = end = int(text)
     if start > end:
         raise argparse.ArgumentTypeError(f"season range must be ascending: {text!r}")
-    ceiling = _current_season_ceiling()
+    ceiling = current_season()
     if start < _MIN_SEASON or end > ceiling:
         raise argparse.ArgumentTypeError(
             f"season out of range [{_MIN_SEASON}, {ceiling}]: {text!r}"
@@ -237,7 +212,7 @@ def parse_season_spec_any_league(text: str) -> list[int]:
     end = int(end_text) if end_text else start
     if start > end:
         raise argparse.ArgumentTypeError(f"season range must be ascending: {text!r}")
-    ceiling = max(_current_season_ceiling(), mlb_season_ceiling())
+    ceiling = max(current_season(), mlb_season_ceiling())
     if start < _MIN_SEASON or end > ceiling:
         raise argparse.ArgumentTypeError(
             f"season out of range [{_MIN_SEASON}, {ceiling}]: {text!r}"
@@ -251,16 +226,12 @@ def _check_league_ceiling(parser: argparse.ArgumentParser, args: argparse.Namesp
     league = getattr(args, "league", None)
     if not isinstance(seasons, list) or league is None or league == "mlb":
         return
-    ceiling = _current_season_ceiling()
+    ceiling = current_season()
     if max(seasons) > ceiling:
         parser.error(
             f"argument --season: season out of range [{_MIN_SEASON}, {ceiling}]: "
-            f"{_season_text(seasons)!r}"
+            f"{_season_label(seasons)!r}"
         )
-
-
-def _season_text(seasons: list[int]) -> str:
-    return f"{seasons[0]}-{seasons[-1]}" if len(seasons) > 1 else str(seasons[0])
 
 
 def _parse_date(text: str) -> date:
@@ -268,16 +239,6 @@ def _parse_date(text: str) -> date:
         return date.fromisoformat(text)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"invalid date (expected YYYY-MM-DD): {text!r}") from exc
-
-
-def _positive_int(text: str) -> int:
-    try:
-        value = int(text)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"expected a whole number: {text!r}") from exc
-    if value < 1:
-        raise argparse.ArgumentTypeError(f"expected 1 or more: {text!r}")
-    return value
 
 
 def _parse_endpoints(text: str) -> list[str]:
@@ -296,11 +257,6 @@ def build_parser() -> argparse.ArgumentParser:
     collect = sub.add_parser("collect", help="fetch and cache source data")
     collect_sub = collect.add_subparsers(dest="source", required=True)
 
-    p506 = collect_sub.add_parser("506", help="collect 506 Sports week pages")
-    p506.add_argument("--season", required=True, type=parse_season_spec)
-    p506.add_argument("--dry-run", action="store_true")
-    p506.add_argument("--no-commit", action="store_true")
-
     prr = collect_sub.add_parser("ratingsref", help="collect Ratings Reference records")
     window_group = prr.add_mutually_exclusive_group(required=True)
     window_group.add_argument("--season", type=parse_season_spec_any_league)
@@ -313,9 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     prr.add_argument("--league", choices=("cfb", "nfl", "mlb"), default="cfb")
 
     pnflverse = collect_sub.add_parser("nflverse", help="collect nflverse schedules and pbp")
-    pnflverse.add_argument(
-        "--season", type=parse_season_spec, default=f"2014-{_current_season_ceiling()}"
-    )
+    pnflverse.add_argument("--season", type=parse_season_spec, default=f"2014-{current_season()}")
     nflverse_scope = pnflverse.add_mutually_exclusive_group()
     nflverse_scope.add_argument("--schedules-only", action="store_true")
     nflverse_scope.add_argument("--pbp-only", action="store_true")
@@ -470,26 +424,6 @@ def build_parser() -> argparse.ArgumentParser:
     pknownimp.add_argument("--force", action="store_true")
     pknownimp.add_argument("--no-commit", action="store_true")
 
-    spike = sub.add_parser("spike", help="spike-only analysis commands (SPIKE-03/04)")
-    spike_sub = spike.add_subparsers(dest="spike_command", required=True)
-    spike_inventory = spike_sub.add_parser(
-        "inventory", help="rebuild source inventories and the pregame-measure report from raw"
-    )
-    spike_inventory.add_argument("--no-commit", action="store_true")
-
-    spike_join = spike_sub.add_parser(
-        "join", help="build/finalize the SPIKE-02 20-game hand-join outputs (D-06/D-09)"
-    )
-    spike_join.add_argument("--reselect", action="store_true")
-    spike_join.add_argument(
-        "--replace-rows",
-        type=_parse_row_list,
-        default=None,
-        help="comma-separated 1-based rows of selection.csv to swap for new games",
-    )
-    spike_join.add_argument("--finalize", action="store_true")
-    spike_join.add_argument("--no-commit", action="store_true")
-
     audit = sub.add_parser("audit", help="D-05 completeness audit")
     audit_sub = audit.add_subparsers(dest="audit_command", required=True)
     audit_completeness = audit_sub.add_parser(
@@ -631,9 +565,7 @@ def build_parser() -> argparse.ArgumentParser:
     deploy_cmd.add_argument("--target", type=Path, required=True)
     deploy_cmd.add_argument("--subdir", default=SUBDIR_DEFAULT)
 
-    review = sub.add_parser(
-        "review", help="Phase 3 review tools: teams, people, networks, combined"
-    )
+    review = sub.add_parser("review", help="Phase 3 review tools: teams, people")
     review_sub = review.add_subparsers(dest="review_command", required=True)
 
     review_teams = review_sub.add_parser(
@@ -647,23 +579,6 @@ def build_parser() -> argparse.ArgumentParser:
     review_people.add_argument(
         "--apply", action="store_true", help="apply review_people.csv's decisions (default: scan)"
     )
-
-    review_networks = review_sub.add_parser(
-        "networks",
-        help="JOIN-06 outlet inventory and combination diagnostic (resolve.network_diagnose)",
-    )
-    review_networks.add_argument("--no-write", action="store_true")
-
-    review_sub.add_parser(
-        "combined",
-        help="combined-figure candidates; proposals stay in the vault review file (build.combined)",
-    )
-
-    review_sample = review_sub.add_parser(
-        "sample", help="JOIN-08 stratified sample of plotted telecasts for a hand-check (D-08)"
-    )
-    review_sample.add_argument("--size", type=int, default=build_sample.DEFAULT_SIZE)
-    review_sample.add_argument("--seed", type=int, default=build_sample.DEFAULT_SEED)
 
     review_smw_diff = review_sub.add_parser(
         "smw-diff", help="diff two SMW transcription passes, or self-check one (04.19 D-01)"
@@ -688,15 +603,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 # -- shared run/commit/print helpers -----------------------------------------------
-
-
-def _partial_counts(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
-    return {
-        "fetched": after["fetched"] - before["fetched"],
-        "cached": after["cached"] - before["cached"],
-        "not_modified": after["not_modified"] - before["not_modified"],
-        "failed": 0,
-    }
 
 
 _MESSAGE_COUNT_KEYS = ("fetched", "cached", "not_modified", "failed")
@@ -784,13 +690,6 @@ def _identity(url: str) -> str:
     return url
 
 
-def _parse_row_list(text: str) -> list[int]:
-    try:
-        return [int(part) for part in text.split(",") if part.strip()]
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"expected comma-separated row numbers: {text}") from exc
-
-
 def _cfbd_url_display(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.path}?{parts.query}" if parts.query else parts.path
@@ -823,37 +722,6 @@ def _print_run_summary(
     )
     for url in summary.failed_urls:
         print(f"failed: {url_display(url)}")
-
-
-# -- collect 506 --------------------------------------------------------------------
-
-
-def _collect_506(args: argparse.Namespace) -> int:
-    runtime = build_runtime(with_budget=False)
-    try:
-        collector = Sports506Collector(runtime.cache)
-        any_failed = False
-        for season in args.season:
-            season_label = str(season)
-            summary = _run_and_commit(
-                runtime,
-                functools.partial(collector.run, season, dry_run=args.dry_run),
-                action="collect",
-                source="sports506",
-                season_label=season_label,
-                dry_run=args.dry_run,
-                no_commit=args.no_commit,
-            )
-            if args.dry_run:
-                _print_dry_run(summary)
-            elif summary.failed_urls:
-                _print_run_summary(summary)
-                any_failed = True
-            else:
-                _print_run_summary(summary)
-        return 4 if any_failed else 0
-    finally:
-        runtime.client.close()
 
 
 # -- collect ratingsref ---------------------------------------------------------------
@@ -974,15 +842,6 @@ def _collect_ratingsref_sitemap_only(
 # -- refresh ratingsref ---------------------------------------------------------------
 
 
-def _partial_refresh_counts(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
-    return {
-        "fetched": after["fetched"] - before["fetched"],
-        "not_modified": after["not_modified"] - before["not_modified"],
-        "failed": 0,
-        "backlog": 0,
-    }
-
-
 def _print_refresh_summary(summary: RefreshSummary) -> None:
     print(
         f"qualifying {summary.qualifying}, new {summary.new}, advanced {summary.advanced}, "
@@ -1012,8 +871,8 @@ def _refresh_ratingsref(args: argparse.Namespace) -> int:
                 "nfl": NFL_REFRESH_CAP_DEFAULT,
                 "mlb": MLB_REFRESH_CAP_DEFAULT,
             }[league]
-        current_season = mlb_season_ceiling() if league == "mlb" else _current_season_ceiling()
-        season_label = f"{FIRST_SEASON}-{current_season}"
+        current = mlb_season_ceiling() if league == "mlb" else current_season()
+        season_label = f"{FIRST_SEASON}-{current}"
         refresh_kwargs: dict[str, Any] = {}
         if league == "mlb":
             refresh_kwargs["windows"] = load_mlb_rr_windows(runtime.paths)
@@ -1022,7 +881,7 @@ def _refresh_ratingsref(args: argparse.Namespace) -> int:
         summary: RefreshSummary | None = None
         try:
             summary = collector.refresh(
-                current_season=current_season, cap=cap, dry_run=args.dry_run, **refresh_kwargs
+                current_season=current, cap=cap, dry_run=args.dry_run, **refresh_kwargs
             )
         finally:
             if not args.dry_run and not args.no_commit:
@@ -1144,7 +1003,7 @@ def _collect_wikipedia(args: argparse.Namespace) -> int:
         source_key = "mlb_wikipedia" if mlb else "nfl_wikipedia"
         seasons: list[int] = args.season
         label = f"{seasons[0]}-{seasons[-1]}" if len(seasons) > 1 else str(seasons[0])
-        current = mlb_season_ceiling() if mlb else _current_season_ceiling()
+        current = mlb_season_ceiling() if mlb else current_season()
         before = dict(runtime.cache.counters)
         summaries: list[BatchSummary] = []
         error: BoothReviewError | None = None
@@ -2044,73 +1903,6 @@ def _import_known(args: argparse.Namespace) -> int:
     return 0
 
 
-# -- spike inventory ----------------------------------------------------------------------
-
-
-def _spike_inventory(args: argparse.Namespace) -> int:
-    """Rebuild the SPIKE-03/04 reports from data already cached in the vault.
-
-    Builds no PoliteClient (there is nothing to fetch): only checks the vault
-    is a real, pushable git working copy, then calls run_inventory.
-    """
-    paths = DataPaths.from_env()
-    VaultRepo(paths.vault).check()
-    run_inventory(paths, commit=not args.no_commit)
-    return 0
-
-
-# -- spike join ---------------------------------------------------------------------------
-
-_SPIKE_JOIN_SEASON = 2025
-
-
-def _spike_join(args: argparse.Namespace) -> int:
-    """Build (or finalize) the SPIKE-02 hand-join outputs from data already
-    cached in the vault. Builds no PoliteClient: only checks the vault is a
-    real, pushable git working copy, then reads/writes data/vault/spike/.
-    """
-    paths = DataPaths.from_env()
-    vault = VaultRepo(paths.vault)
-    vault.check()
-
-    if args.finalize:
-        result = finalize(paths)
-        verdict = "PASS" if result["passed"] else "FAIL"
-        print(
-            f"confirmed {result['confirmed']}, corrected {result['corrected']}, "
-            f"rejected {result['rejected']}"
-        )
-        print(f"join rate {result['confirmed']}/{result['total']}: D-09 (80%) {verdict}")
-        if not args.no_commit:
-            counts = {"confirmed": cast(int, result["confirmed"])}
-            vault.commit_batch(
-                batch_message("spike", "join-final", str(_SPIKE_JOIN_SEASON), counts)
-            )
-        return 0
-
-    selection_path = paths.spike / "selection.csv"
-    selections = None if args.reselect else load_selection(selection_path)
-    if selections is None or args.replace_rows:
-        games_path = paths.raw / "cfbd" / "games" / f"{_SPIKE_JOIN_SEASON}.json"
-        games = parse_games(games_path.read_bytes())
-        rr_entries = load_rr_sitemap_entries(paths)
-        candidates = build_candidates(games, rr_entries)
-        if selections is not None and args.replace_rows:
-            selections = replace_games(selections, args.replace_rows, candidates)
-        else:
-            selections = select_games(candidates)
-        save_selection(selection_path, selections)
-
-    rows = build_join_rows(paths, selections)
-    write_outputs(paths, rows, selections)
-    print(f"selected {len(selections)}, rows {len(rows)}")
-    if not args.no_commit:
-        vault.commit_batch(
-            batch_message("spike", "join", str(_SPIKE_JOIN_SEASON), {"rows": len(rows)})
-        )
-    return 0
-
-
 # -- audit overrides -----------------------------------------------------------------------
 
 
@@ -2815,26 +2607,6 @@ def _review_people(args: argparse.Namespace) -> int:
     return _with_vault_lock(lambda: people_review.main(["apply"] if args.apply else ["scan"]))
 
 
-def _review_networks(args: argparse.Namespace) -> int:
-    if args.no_write:
-        return network_diagnose.main(["--no-write"])
-    return _with_vault_lock(lambda: network_diagnose.main([]))
-
-
-def _review_combined(args: argparse.Namespace) -> int:
-    def _run() -> int:
-        build_combined.main([])
-        return 0
-
-    return _with_vault_lock(_run)
-
-
-def _review_sample(args: argparse.Namespace) -> int:
-    return _with_vault_lock(
-        lambda: build_sample.main(["--size", str(args.size), "--seed", str(args.seed)])
-    )
-
-
 # -- main -------------------------------------------------------------------------------
 
 
@@ -2848,8 +2620,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         if args.command == "collect":
-            if args.source == "506":
-                return _collect_506(args)
             if args.source == "ratingsref":
                 return _collect_ratingsref(args)
             if args.source == "cfbd":
@@ -2883,12 +2653,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.source == "known":
                 return _import_known(args)
             raise AssertionError(f"unknown import source: {args.source!r}")
-        if args.command == "spike":
-            if args.spike_command == "inventory":
-                return _spike_inventory(args)
-            if args.spike_command == "join":
-                return _spike_join(args)
-            raise AssertionError(f"unknown spike command: {args.spike_command!r}")
         if args.command == "audit":
             if args.audit_command == "completeness":
                 return _audit_completeness(args)
@@ -2920,12 +2684,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _review_teams(args)
             if args.review_command == "people":
                 return _review_people(args)
-            if args.review_command == "networks":
-                return _review_networks(args)
-            if args.review_command == "combined":
-                return _review_combined(args)
-            if args.review_command == "sample":
-                return _review_sample(args)
             if args.review_command == "smw-diff":
                 return _review_smw_diff(args)
             if args.review_command == "nfl-stadiums":

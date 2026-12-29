@@ -23,7 +23,6 @@ from booth_review.build.combined import (
     apply_combined,
     find_combined_candidates,
     load_combined_figures,
-    main,
 )
 from booth_review.build.tables import assemble_tables
 from booth_review.config import DataPaths
@@ -479,20 +478,6 @@ def test_assemble_tables_applies_the_fixture_combined_decision(
     assert tables.review_rows["review_combined"][0] == REVIEW_COMBINED_COLUMNS
 
 
-def test_main_writes_only_review_combined_csv_and_prints_counts(
-    build_vault: DataPaths,
-    vault_reference: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    main([])
-
-    captured = capsys.readouterr()
-    assert "combined candidates by reason" in captured.out
-    assert "decisions" in captured.out
-    assert (build_vault.interim / "review_combined.csv").is_file()
-    assert not (build_vault.processed / "telecasts.parquet").is_file()
-
-
 # -- WR-09: proposals never reach the public table; decisions match any merged RR id ---------
 
 
@@ -548,22 +533,3 @@ def test_orphan_decisions_are_counted() -> None:
         "cfb-gone-2025-09-13": CombinedDecision("cfb-gone-2025-09-13", "single", None, "other"),
     }
     assert orphan_decision_count([candidate], decisions) == 1
-
-
-def test_main_never_writes_proposals_into_the_public_combined_table(
-    build_vault: DataPaths,
-    vault_reference: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    table = vault_reference / "combined_figures.csv"
-    # Keep only the header, so every alt_listed candidate is undecided and
-    # would have been pre-filled before WR-09.
-    header = table.read_text(encoding="utf-8").splitlines()[0]
-    table.write_text(header + "\n", encoding="utf-8")
-    before = table.read_bytes()
-
-    main([])
-
-    assert table.read_bytes() == before
-    out = capsys.readouterr().out
-    assert "awaiting confirmation" in out

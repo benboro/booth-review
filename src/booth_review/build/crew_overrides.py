@@ -20,7 +20,6 @@ from typing import Any
 import polars as pl
 
 from booth_review.contract.models import (
-    CREW_SOURCE_LABEL_MAX_LEN,
     crew_source_label_problem,
     crew_source_url_problem,
 )
@@ -49,7 +48,6 @@ CREW_SOURCE_KINDS = frozenset({"press-release", "school", "outlet"})
 CREW_OVERRIDE_ROLES = frozenset({"pbp", "analyst"})
 # The telecast_people.source value for override rows.
 CREW_OVERRIDE_SOURCE = "crew_override"
-SOURCE_NAME_MAX_LEN = CREW_SOURCE_LABEL_MAX_LEN  # source_name becomes crew_source_label
 
 # Same slug pattern as resolve/networks.py _NETWORK_ID_RE.
 _NETWORK_ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")

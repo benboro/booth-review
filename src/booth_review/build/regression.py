@@ -55,13 +55,6 @@ METRIC_COLUMNS: tuple[str, ...] = (
     "cfbd_files",
 )
 
-# The header of a baseline accepted before records_with_506_crew existed
-# (04.3 IN-06). It still loads; that metric then has no baseline yet, so it
-# is not compared until the next --accept-baseline writes it.
-_LEGACY_METRIC_COLUMNS: tuple[str, ...] = tuple(
-    column for column in METRIC_COLUMNS if column != "records_with_506_crew"
-)
-
 _REGRESSION_COLUMNS: tuple[str, ...] = ("season", "metric", "baseline", "current", "status")
 
 # The METRIC_COLUMNS fields compared directly against an accepted baseline
@@ -88,8 +81,7 @@ class SeasonMetrics:
     rr_records: int
     rated_telecasts: int
     records_with_crew: int
-    # None only when loaded from a legacy baseline that predates the column.
-    records_with_506_crew: int | None
+    records_with_506_crew: int
     match_rate: float | None
     sports506_pages: int
     rr_records_cached: int
@@ -202,10 +194,9 @@ def _metrics_rows(metrics: Sequence[SeasonMetrics]) -> list[dict[str, object]]:
 def load_baseline(paths: DataPaths) -> dict[int, SeasonMetrics] | None:
     """Read `audit/build_baseline.csv` into {season: SeasonMetrics}.
 
-    Returns None when the file is missing (nothing accepted yet). A legacy
-    header (no `records_with_506_crew`) loads with that metric as None. Raises
-    VaultStateError, naming only the file and line, on a header that matches
-    neither METRIC_COLUMNS nor the legacy header, a non-integer count, or a duplicate season
+    Returns None when the file is missing (nothing accepted yet). Raises
+    VaultStateError, naming only the file and line, on a header that does not
+    match METRIC_COLUMNS, a non-integer count, or a duplicate season
     (T-03-40: a tampered or corrupt baseline never silently passes or is
     treated as absent).
     """
@@ -221,7 +212,7 @@ def load_baseline(paths: DataPaths) -> dict[int, SeasonMetrics] | None:
             except StopIteration:
                 raise VaultStateError(f"{path}: empty baseline file") from None
             columns = tuple(header)
-            if columns not in (METRIC_COLUMNS, _LEGACY_METRIC_COLUMNS):
+            if columns != METRIC_COLUMNS:
                 raise VaultStateError(
                     f"{path}: header {columns!r} does not match expected {METRIC_COLUMNS!r}"
                 )
@@ -242,11 +233,7 @@ def load_baseline(paths: DataPaths) -> dict[int, SeasonMetrics] | None:
                         rr_records=int(values["rr_records"]),
                         rated_telecasts=int(values["rated_telecasts"]),
                         records_with_crew=int(values["records_with_crew"]),
-                        records_with_506_crew=(
-                            int(values["records_with_506_crew"])
-                            if "records_with_506_crew" in values
-                            else None
-                        ),
+                        records_with_506_crew=int(values["records_with_506_crew"]),
                         match_rate=(
                             float(values["match_rate"]) if values["match_rate"] != "" else None
                         ),
@@ -324,10 +311,8 @@ def _match_rate_dropped(
 
 
 def _count_dropped(
-    season: int, metric: str, current: int | None, baseline: int | None
+    season: int, metric: str, current: int | None, baseline: int
 ) -> tuple[bool, str | None]:
-    if baseline is None:
-        return False, None  # a metric the accepted baseline predates: nothing to compare
     if current is None or current < baseline:
         return True, f"season {season}: {metric} {current} below baseline {baseline}"
     return False, None
@@ -345,9 +330,7 @@ def _drop_explained(current: SeasonMetrics, base: SeasonMetrics) -> bool:
         return False
     if current.records_with_crew < base.records_with_crew:
         return False
-    base_506 = base.records_with_506_crew
-    current_506 = current.records_with_506_crew
-    return base_506 is None or (current_506 is not None and current_506 >= base_506)
+    return current.records_with_506_crew >= base.records_with_506_crew
 
 
 def _compare_baseline(

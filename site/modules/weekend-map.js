@@ -355,7 +355,7 @@ export function buildWeekendMapModel(env) {
 
   // Edge markers: one site per anchor and label; sites spread by pixel gap, games of a site
   // laid in a row that grows away from the edge so the single label stays beside the row.
-  const markers = layoutMarkers(edge, ppu, mobile);
+  const markers = layoutMarkers(edge, ppu);
 
   // Plotly's arrow-up (the key's even triangle, as tall as wide) hangs from its tip, so its mark
   // is drawn half its size higher to sit centred on the point like the other shapes. Only the
@@ -385,7 +385,7 @@ const MARKER_LABEL_PX = 12;
 /** Blank px kept between two stacked edge-marker labels (map-chart's MARKER_GAP_PX). */
 const MARKER_SITE_GAP_PX = 6;
 
-function layoutMarkers(edge, ppu, mobile) {
+function layoutMarkers(edge, ppu) {
   if (edge.length === 0) return [];
   const sites = new Map();
   edge.forEach((m) => {

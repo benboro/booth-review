@@ -429,7 +429,7 @@ def test_aa_subset_of_506_keeps_506_and_counts_an_agreement(s506_time: datetime)
     result = _run(tels, [_page([_booth(PBP_ANALYST)])], tp, s506={(SEASON, "10"): s506_time})
     assert result.statuses == {"100-espn": "agrees"}
     assert result.counts["agreements"] == 1 and result.counts["disagreements"] == 0
-    assert result.review_rows == [] and result.won_ids == frozenset()
+    assert result.review_rows == []
     assert {pid for pid, _ in _crew_of(result)} == {"avery-lane", "morgan-pike", "quinn-harrow"}
     tel = result.telecasts.to_dicts()[0]
     assert tel["crew_aa"] is False and tel["crew_source_label"] == "506 Sports"
@@ -453,7 +453,6 @@ def test_strict_superset_wins_even_when_506_is_newer() -> None:
         s506={(SEASON, "10"): T_NEW},
     )
     assert result.statuses == {"100-espn": "superset"}
-    assert result.won_ids == {"100-espn"}
     assert _crew_of(result) == [("avery-lane", "pbp"), ("morgan-pike", "analyst")]
     tel = result.telecasts.to_dicts()[0]
     assert tel["crew_aa"] is True and tel["crew_source_label"] == CREW_AA_LABEL
@@ -756,7 +755,7 @@ def test_placeholder_in_an_aa_line_never_makes_a_superset() -> None:
     tp = [_tp("100-espn", "avery-lane", 0), _tp("100-espn", "morgan-pike", 1)]
     result = _run(tels, [page], tp, s506={(SEASON, "10"): T_NEW})
     assert result.statuses == {"100-espn": "agrees"}
-    assert result.review_rows == [] and result.won_ids == frozenset()
+    assert result.review_rows == []
     assert result.counts["superset"] == 0 and result.counts["provisional_persons"] == 0
 
 

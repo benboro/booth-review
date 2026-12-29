@@ -407,11 +407,6 @@ _DECODE = """async ([name, which]) => {
 }"""
 
 
-def _near(a: list[int], hex_color: str, tol: int) -> bool:
-    want = [int(hex_color[i : i + 2], 16) for i in (1, 3, 5)]
-    return all(abs(a[i] - want[i]) <= tol for i in range(3))
-
-
 def test_raster_pixel_at_venue_leans_to_family_hue(guarded_page: Page, open_app: Any) -> None:
     _open_splat(guarded_page, open_app)
     got = guarded_page.evaluate(_DECODE, ["x", 0])

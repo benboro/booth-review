@@ -6,18 +6,15 @@ fold, punctuation collapse, and a leading rank stripped. No team is
 special-cased in code; every name the generic rules miss becomes an entry on
 the JOIN-01 name-matching problem list.
 
-Also holds the shared America/New_York conversion used by both
-resolve/games.py (matching) and spike/selection.py (candidate flags), kept
-here rather than in either of those modules to avoid an import cycle.
+Also holds the shared America/New_York conversion used by
+resolve/games.py (matching), kept here to avoid an import cycle.
 """
 
 from __future__ import annotations
 
-import csv
 import re
 import unicodedata
 from datetime import date, datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 EASTERN = ZoneInfo("America/New_York")
@@ -77,24 +74,6 @@ def significant_tokens(text: str) -> set[str]:
     """
     folded = _fold(text)
     return {tok for tok in folded.split() if len(tok) >= _MIN_TOKEN_LEN and tok not in _STOPWORDS}
-
-
-def load_crosswalk(repo_root: Path) -> dict[str, str]:
-    """Read data/reference/team_crosswalk.csv (variant -> canonical) if it
-    exists. Returns an empty mapping otherwise; a missing entry stays a
-    name-matching problem, not a fetch or a guess.
-    """
-    path = repo_root / "data" / "reference" / "team_crosswalk.csv"
-    if not path.is_file():
-        return {}
-    mapping: dict[str, str] = {}
-    with path.open(newline="", encoding="utf-8") as fh:
-        for row in csv.DictReader(fh):
-            variant = row.get("variant")
-            canonical = row.get("canonical")
-            if variant and canonical:
-                mapping[variant] = canonical
-    return mapping
 
 
 def csv_safe(value: str) -> str:

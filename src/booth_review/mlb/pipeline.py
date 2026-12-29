@@ -45,6 +45,7 @@ from booth_review.mlb.crews import (
     write_crew_disagreements,
 )
 from booth_review.mlb.games import (
+    MapRow,
     build_mlb_games,
     build_postseason_map,
     write_postseason_map_review,
@@ -148,6 +149,7 @@ class MlbAssembly:
     listing_reviews: list[Review]
     game_reviews: list[Review]
     crew_reviews: list[Review]
+    map_rows: list[MapRow]
 
 
 def _load_inputs(paths: DataPaths, season_list: Sequence[int]) -> tuple[MlbInputs, MlbInputs]:
@@ -166,7 +168,8 @@ def _assemble(inputs: MlbInputs, ref: MlbReference, season_list: Sequence[int]) 
     listings = [item for _k, page in sorted(inputs.pages.items()) for item in page.listings]
     non_game = [item for _k, page in sorted(inputs.pages.items()) for item in page.non_game]
     telecasts, listing_reviews = listings_to_telecasts(listings, ref, non_game)
-    games, telecasts, game_reviews = build_mlb_games(inputs, ref, telecasts)
+    postseason = build_postseason_map(inputs, ref)
+    games, telecasts, game_reviews = build_mlb_games(inputs, ref, telecasts, postseason=postseason)
     crew_reviews: list[Review] = []
     crews, disagreements, people_reviews = assign_crews(
         telecasts,
@@ -186,6 +189,7 @@ def _assemble(inputs: MlbInputs, ref: MlbReference, season_list: Sequence[int]) 
         listing_reviews,
         game_reviews,
         crew_reviews,
+        postseason[0],
     )
 
 
@@ -287,11 +291,19 @@ def _gid_slots(gameinfo: pl.DataFrame, ref: MlbReference) -> dict[str, tuple[dat
     return out
 
 
-def _gid_keys(gameinfo: pl.DataFrame, ref: MlbReference) -> dict[str, str]:
-    """Retrosheet game id -> game key, for every game whose clubs and date resolve."""
+def _gid_keys(
+    gameinfo: pl.DataFrame,
+    ref: MlbReference,
+    slots: dict[str, tuple[date, str, str, int]] | None = None,
+) -> dict[str, str]:
+    """Retrosheet game id -> game key, for every game whose clubs and date resolve.
+
+    `slots` is `_gid_slots(gameinfo, ref)` when the caller already has it.
+    """
+    if slots is None:
+        slots = _gid_slots(gameinfo, ref)
     return {
-        gid: game_key(day, away, home, number)
-        for gid, (day, away, home, number) in _gid_slots(gameinfo, ref).items()
+        gid: game_key(day, away, home, number) for gid, (day, away, home, number) in slots.items()
     }
 
 
@@ -300,6 +312,7 @@ def _join_unnumbered(
     gameinfo: pl.DataFrame,
     ref: MlbReference,
     gid_keys: dict[str, str],
+    slots: dict[str, tuple[date, str, str, int]] | None = None,
 ) -> tuple[dict[str, str], list[Review]]:
     """Give shown games with no exact Retrosheet key a gid by (date, clubs) when unambiguous.
 
@@ -312,7 +325,8 @@ def _join_unnumbered(
         return {}, []
     covered = {int(s) for s in gameinfo["season"].unique().to_list()}
     have = set(gid_keys.values())
-    slots = _gid_slots(gameinfo, ref)
+    if slots is None:
+        slots = _gid_slots(gameinfo, ref)
     by_slot: dict[tuple[date, str, str], list[str]] = {}
     for gid, (day, away, home, _number) in slots.items():
         by_slot.setdefault((day, away, home), []).append(gid)
@@ -684,9 +698,12 @@ def run_mlb_build(
         )
         crews = _rr_columns(crews, matches)
 
-        gid_keys = _gid_keys(all_inputs.gameinfo, ref)
+        slots = _gid_slots(all_inputs.gameinfo, ref)
+        gid_keys = _gid_keys(all_inputs.gameinfo, ref, slots)
         shown_keys = set(games["game_key"].to_list())
-        extra_gids, no_gid_reviews = _join_unnumbered(games, all_inputs.gameinfo, ref, gid_keys)
+        extra_gids, no_gid_reviews = _join_unnumbered(
+            games, all_inputs.gameinfo, ref, gid_keys, slots
+        )
         gid_keys = {**gid_keys, **extra_gids}
         wanted = {g: k for g, k in gid_keys.items() if k in shown_keys}
         model = _model(
@@ -747,8 +764,7 @@ def run_mlb_build(
         written.append(f"interim/{review_path(paths).name}")
         write_crew_disagreements(paths.interim / "review_mlb_crew_disagreements.csv", disagreements)
         written.append("interim/review_mlb_crew_disagreements.csv")
-        map_rows, _map_reviews = build_postseason_map(inputs, ref)
-        write_postseason_map_review(paths, map_rows)
+        write_postseason_map_review(paths, asm.map_rows)
         written.append("interim/review_mlb_postseason_map.csv")
 
         all_reviews = [

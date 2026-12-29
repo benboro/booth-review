@@ -109,10 +109,6 @@ class DataPaths:
         return self.vault / "ledger"
 
     @property
-    def spike(self) -> Path:
-        return self.vault / "spike"
-
-    @property
     def manifest(self) -> Path:
         return self.ledger / "requests.jsonl"
 
@@ -127,12 +123,6 @@ class DataPaths:
     @property
     def rr_lastmod(self) -> Path:
         return self.ledger / "rr_lastmod.json"
-
-    @property
-    def nfl_raw(self) -> Path:
-        """The NFL module's fixed raw namespace (raw/nfl/), which CFB globbers
-        never read."""
-        return self.raw / "nfl"
 
     @property
     def rr_lastmod_log(self) -> Path:

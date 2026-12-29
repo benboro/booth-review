@@ -251,10 +251,6 @@ def scenarios() -> dict[str, Scenario]:
     return out
 
 
-def scenario_items(name: str) -> list[Item]:
-    return scenarios()[name][0]
-
-
 def run_scenario(name: str) -> CfbBoothAssignment:
     items, ranks = scenarios()[name]
     return run(items, ranks)

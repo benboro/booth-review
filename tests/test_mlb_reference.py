@@ -34,7 +34,7 @@ def _append(ref: Path, name: str, line: str) -> None:
 
 def test_fixture_loads(ref: Path) -> None:
     bundle = load_mlb_reference(ref)
-    assert bundle.clubs.ids() == {"alpha", "bravo", "charlie", "delta"}
+    assert set(bundle.clubs.names) == {"alpha", "bravo", "charlie", "delta"}
     assert bundle.crosswalk and bundle.networks and bundle.map_overrides
     assert bundle.crew_overrides == ()
     assert len(bundle.booth_ranks.rows) == 3

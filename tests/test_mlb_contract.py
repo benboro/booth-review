@@ -12,17 +12,17 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
 from booth_review.contract.mlb_models import (
     MLB_CAUSES,
-    MLB_CREW_SOURCES,
     MLB_GAME_FIELDS,
     MLB_ROUNDS,
     MLB_SCHEMA_VERSION,
+    MlbCrewSource,
     MlbSiteData,
     validate_mlb_site_data,
 )
@@ -437,7 +437,7 @@ def test_vocabularies_are_pinned() -> None:
         "conflict",
         "window_level",
     )
-    assert MLB_CREW_SOURCES == ("override", "506", "relay", "wikipedia")
+    assert get_args(MlbCrewSource) == ("override", "506", "relay", "wikipedia")
     assert "round" in MLB_GAME_FIELDS and "lineup_status" in MLB_GAME_FIELDS
 
 

@@ -299,10 +299,6 @@ def _model(page: Page) -> dict[str, Any]:
     return model
 
 
-def _base_dots(page: Page) -> list[dict[str, Any]]:
-    return [d for d in _model(page)["venueDots"] if d["tier"] == "base"]
-
-
 def test_desktop_hover_shows_card_and_hover_ring(guarded_page: Page, open_app: OpenApp) -> None:
     guarded_page.set_viewport_size({"width": 1280, "height": 900})
     _open_map(guarded_page, open_app)

@@ -238,7 +238,8 @@ def _mlb_rr_backfill(args: argparse.Namespace) -> int:
     windows = rr_windows(asm.games)
     if not windows:
         print(
-            "error: no windows: build the game table first (collect 506 and Retrosheet)",
+            "error: no windows: build the game table first "
+            "(import the 506 pages and collect Retrosheet)",
             file=sys.stderr,
         )
         return 2

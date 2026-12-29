@@ -172,12 +172,6 @@ class CrewAaResult:
     def filled_ids(self) -> frozenset[str]:
         return frozenset(tid for tid, status in self.statuses.items() if status == "filled")
 
-    @property
-    def won_ids(self) -> frozenset[str]:
-        return frozenset(
-            tid for tid, status in self.statuses.items() if status in ("aa_won", "superset")
-        )
-
 
 # -- Loading ---------------------------------------------------------------------------------
 

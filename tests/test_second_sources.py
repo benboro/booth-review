@@ -25,7 +25,6 @@ from booth_review.build.second_sources import (
     apply_second_sources,
     load_gate_overrides,
     load_network_accept_lines,
-    load_network_accepts,
     load_second_source_inputs,
 )
 from booth_review.config import DataPaths
@@ -722,12 +721,11 @@ def _write(path: Path, text: str) -> Path:
 
 
 def test_load_network_accepts(tmp_path: Path) -> None:
-    assert load_network_accepts(tmp_path) == frozenset()
+    assert load_network_accept_lines(tmp_path) == {}
     _write(
         tmp_path / "second_source_network_accepts.csv",
         "source,season,pointer,reason\nsmw,2022,week5cfb.png:12,chart prints ESPN2\n",
     )
-    assert load_network_accepts(tmp_path) == {("smw", 2022, "week5cfb.png:12")}
     assert load_network_accept_lines(tmp_path) == {("smw", 2022, "week5cfb.png:12"): 2}
 
 
@@ -747,7 +745,7 @@ def test_load_network_accepts_rejects_bad_rows(tmp_path: Path, line: str) -> Non
         f"source,season,pointer,reason\n{line}\n",
     )
     with pytest.raises(ReferenceTableError, match="line 2"):
-        load_network_accepts(tmp_path)
+        load_network_accept_lines(tmp_path)
 
 
 def test_load_network_accepts_rejects_duplicates(tmp_path: Path) -> None:
@@ -756,7 +754,7 @@ def test_load_network_accepts_rejects_duplicates(tmp_path: Path) -> None:
         "source,season,pointer,reason\nsmw,2022,p:1,a\nsmw,2022,p:1,b\n",
     )
     with pytest.raises(ReferenceTableError, match="line 3"):
-        load_network_accepts(tmp_path)
+        load_network_accept_lines(tmp_path)
 
 
 def test_load_gate_overrides(tmp_path: Path) -> None:

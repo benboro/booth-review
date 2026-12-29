@@ -61,7 +61,6 @@ export const EXCLUSIVE_CATEGORIES = Object.freeze([
 
 /** The eight stack segments (everything but 'none'). */
 const SEGMENT_KEYS = Object.freeze(EXCLUSIVE_CATEGORIES.filter((c) => c.key !== 'none').map((c) => c.key));
-const SEGMENT_SET = new Set(SEGMENT_KEYS);
 
 /**
  * Category filter key -> every segment that can hold one of its games (flexed fades nothing).
@@ -176,21 +175,6 @@ export function weekendWeeks(model) {
   for (let j = 0; u && j < u.season.length; j += 1) if (u.season[j] === season) set.add(u.week[j]);
   set.add(current);
   return [...set].filter((w) => Number.isInteger(w) && w <= current).sort((a, b) => a - b);
-}
-
-/** The ET dates (YYYY-MM-DD, sorted) that have a game in one weekend week. */
-export function weekendDays(model, week) {
-  const season = weekendSeason(model);
-  const set = new Set();
-  const c = model.cols;
-  for (let i = 0; i < model.n; i += 1) {
-    if (c.season[i] === season && c.week[i] === week && c.date[i]) set.add(c.date[i]);
-  }
-  const u = model.upcomingRaw;
-  for (let j = 0; u && j < u.season.length; j += 1) {
-    if (u.season[j] === season && u.week[j] === week && u.date[j]) set.add(u.date[j]);
-  }
-  return [...set].sort();
 }
 
 /**

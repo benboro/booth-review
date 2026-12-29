@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from booth_review.errors import ReferenceTableError
+from booth_review.nfl.reference import _check_https, _err, _opt_int, _req_int
 from booth_review.people.registry import load_people
 from booth_review.reference import read_reference_csv_numbered
 from booth_review.resolve.networks import load_networks
@@ -29,31 +29,6 @@ class CfbBoothRank:
     analyst_person_id: str
     scope_network_id: str | None
     source_url: str
-
-
-def _err(path: Path, line_no: int, message: str) -> ReferenceTableError:
-    return ReferenceTableError(f"{path.name}: line {line_no}: {message}")
-
-
-def _opt_int(path: Path, line_no: int, raw: str, field: str) -> int | None:
-    if not raw:
-        return None
-    try:
-        return int(raw)
-    except ValueError:
-        raise _err(path, line_no, f"invalid {field}") from None
-
-
-def _req_int(path: Path, line_no: int, raw: str, field: str) -> int:
-    value = _opt_int(path, line_no, raw, field)
-    if value is None:
-        raise _err(path, line_no, f"{field} is required")
-    return value
-
-
-def _check_https(path: Path, line_no: int, url: str) -> None:
-    if not url.startswith("https://") or len(url) <= len("https://"):
-        raise _err(path, line_no, "source_url must be an https URL")
 
 
 def load_cfb_booth_ranks(

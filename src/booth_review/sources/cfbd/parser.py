@@ -373,31 +373,6 @@ def parse_rankings(content: bytes) -> list[CfbdPollWeek]:
 
 
 @dataclass(frozen=True)
-class CfbdTeam:
-    id: int
-    school: str
-    conference: str | None
-    classification: str | None
-
-
-def parse_teams(content: bytes) -> list[CfbdTeam]:
-    rows = _load_list(content, kind="teams")
-    result: list[CfbdTeam] = []
-    for row in rows:
-        _require(row, "id", kind="team")
-        _require(row, "school", kind="team")
-        result.append(
-            CfbdTeam(
-                id=row["id"],
-                school=row["school"],
-                conference=row.get("conference"),
-                classification=row.get("classification"),
-            )
-        )
-    return result
-
-
-@dataclass(frozen=True)
 class CfbdVenue:
     id: int
     name: str

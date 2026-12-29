@@ -29,7 +29,7 @@ from lxml import etree
 from booth_review.config import DataPaths
 from booth_review.errors import ParseError, VaultStateError
 from booth_review.sources.aa.collector import _OTHER_LEAGUES
-from booth_review.sources.aa.index import on_host
+from booth_review.sources.aa.index import _local, on_host
 from booth_review.transport.cache import Manifest, ManifestEntry, atomic_write_json
 from booth_review.transport.client import PoliteClient
 from booth_review.transport.types import FetchResponse, Validators
@@ -118,12 +118,6 @@ class VerifyResult:
 
 
 # -- parse ---------------------------------------------------------------------------------
-
-
-def _local(tag: object) -> str | None:
-    if not isinstance(tag, str):
-        return None
-    return tag.rsplit("}", 1)[-1]
 
 
 def _pub_date(text: str | None) -> datetime | None:

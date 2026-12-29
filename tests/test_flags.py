@@ -13,7 +13,6 @@ import pytest
 from booth_review.errors import ReferenceTableError
 from booth_review.flags.era import ERA_COLUMNS, era_check, era_for, load_eras
 from booth_review.flags.events import event_flags_for, load_event_flags
-from booth_review.flags.excitement import excitement_value
 from booth_review.flags.measurement_type import measurement_type
 from booth_review.reference import write_reference_csv
 
@@ -139,12 +138,6 @@ def test_event_flags_for_model_break_applies_regardless_of_network() -> None:
     flags = load_event_flags(FIXTURES)
     assert event_flags_for(date(2020, 1, 1), 2026, None, flags) == ["fixture-model-break"]
     assert event_flags_for(date(2020, 1, 1), 2024, None, flags) == []
-
-
-def test_excitement_value_null_passthrough() -> None:
-    assert excitement_value(None) is None
-    assert excitement_value(0.0) == 0.0
-    assert excitement_value(87.5) == 87.5
 
 
 def test_real_reference_tables_load() -> None:

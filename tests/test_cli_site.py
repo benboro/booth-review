@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 import yaml
 
+from booth_review.build.site_assembly import strip_css_comments
 from booth_review.cli import main
 from booth_review.contract.models import SITE_DATA_FIELDS, validate_site_data
 
@@ -94,6 +95,27 @@ def test_fixture_build_copies_every_site_source_file(site_env: Path) -> None:
     assert (out / "methodology.html").is_file()
     assert (out / "coverage.html").is_file()
     assert (out / ".booth-review-site").is_file()
+
+
+def test_strip_css_comments_keeps_strings_and_rules() -> None:
+    css = (
+        "/* it's a header */\n\n.a {\n  color: red; /* why */\n}\n"
+        '.b::before { content: "/* kept */"; }\n'
+        ".c { background: url('x/*y*/z.svg'); }\n"
+    )
+    assert strip_css_comments(css) == (
+        ".a {\n  color: red; \n}\n"
+        '.b::before { content: "/* kept */"; }\n'
+        ".c { background: url('x/*y*/z.svg'); }\n"
+    )
+
+
+def test_built_stylesheet_has_no_comments(site_env: Path) -> None:
+    out = site_env / "out"
+    assert main(["site", "--fixture", "--out", str(out)]) == 0
+    built = (out / "style.css").read_text(encoding="utf-8")
+    assert "/*" not in built
+    assert built.count("{") > 1000
 
 
 def test_flag_on_build_copies_every_site_source_file(site_env: Path) -> None:

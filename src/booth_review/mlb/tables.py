@@ -21,7 +21,6 @@ from booth_review.mlb.postseason import POSTSEASON_SEASONS_TABLE, POSTSEASON_TAB
 
 __all__ = [
     "MLB_TABLES",
-    "REVIEW_KEYS",
     "REVIEW_ROW_COLUMNS",
     "review_rows",
     "write_mlb_reviews",
@@ -43,17 +42,6 @@ MLB_TABLES: Final[tuple[str, ...]] = (
     APPLE_SUMMARY_TABLE,
     POSTSEASON_TABLE,
     POSTSEASON_SEASONS_TABLE,
-)
-
-#: Review file keys a build writes (interim/review_mlb_<key>.csv).
-REVIEW_KEYS: Final[tuple[str, ...]] = (
-    "crew_disagreements",
-    "lineups",
-    "nongame",
-    "people",
-    "postseason_map",
-    "rr",
-    "unresolved",
 )
 
 REVIEW_ROW_COLUMNS: Final = ("source", "kind", "count", "pointer")

@@ -10,7 +10,6 @@ import polars as pl
 from mlb_games_support import build_reference
 
 from booth_review.mlb.crews import (
-    CREW_SOURCES,
     CrewDisagreement,
     assign_crews,
     booth_key,
@@ -136,10 +135,6 @@ def run(tmp_path, rows, *, relay=(), lists=(), overrides=()):
         telecast_frame(rows), games_for(rows), relay, lists, overrides, ref, reviews
     )
     return frame, dis, people, reviews
-
-
-def test_sources_constant() -> None:
-    assert CREW_SOURCES == ("override", "506", "relay", "wikipedia")
 
 
 def test_506_wins_and_disagreement_is_reported(tmp_path: Path) -> None:

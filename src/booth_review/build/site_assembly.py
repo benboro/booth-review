@@ -70,31 +70,25 @@ _DEFAULT_MLB_FIXTURE = Path("tests/fixtures/contract/mlb-data.fixture.json")
 class SportSpec:
     """One entry of the sport switch (D-19). CFB is the base site and has no
     data file or module dir of its own; every later sport names its data file,
-    its `site/sports/<module_dir>/` modules, the exact-"true" env flag that
-    turns it on and the contract validator for its data file."""
+    its `site/sports/<module_dir>/` modules and the contract validator for its
+    data file."""
 
     id: str
     label: str
     data_file: str | None
     module_dir: str | None
-    enabled_env: str | None
-    fixture_env: str | None
-    default_fixture: Path | None
     validate: Callable[[object], BaseModel] | None
     game_count: Callable[[Any], int] | None
 
 
 # Switch order: a later sport is one more entry here.
 SPORT_SPECS: tuple[SportSpec, ...] = (
-    SportSpec("cfb", "CFB", None, None, None, None, None, None, None),
+    SportSpec("cfb", "CFB", None, None, None, None),
     SportSpec(
         "nfl",
         "NFL",
         NFL_DATA_FILE,
         "nfl",
-        "NFL_SITE_ENABLED",
-        "BOOTH_REVIEW_NFL_FIXTURE",
-        _DEFAULT_NFL_FIXTURE,
         validate_nfl_site_data,
         lambda m: len(m.games.season),
     ),
@@ -103,14 +97,10 @@ SPORT_SPECS: tuple[SportSpec, ...] = (
         "MLB",
         MLB_DATA_FILE,
         "mlb",
-        "MLB_SITE_ENABLED",
-        "BOOTH_REVIEW_MLB_FIXTURE",
-        _DEFAULT_MLB_FIXTURE,
         validate_mlb_site_data,
         lambda m: len(m.games.season),
     ),
 )
-SITE_SPORTS: tuple[tuple[str, str], ...] = tuple((s.id, s.label) for s in SPORT_SPECS)
 
 
 def sport_spec(sport_id: str) -> SportSpec:
@@ -184,9 +174,6 @@ class SportRefreshResult:
     games: int
     key_checked: bool
     replaced: bool
-
-
-NflRefreshResult = SportRefreshResult
 
 
 def load_site_payload(source: Path) -> tuple[SiteData, bytes]:
@@ -263,25 +250,9 @@ def load_nfl_site_payload(source: Path) -> tuple[NflSiteData, bytes]:
     return cast(NflSiteData, model), body
 
 
-def nfl_site_payload_from_bytes(
-    raw: bytes, *, name: str = NFL_DATA_FILE
-) -> tuple[NflSiteData, bytes]:
-    """Validate `raw` nfl-data.json bytes against the NFL contract."""
-    model, body = sport_payload_from_bytes("nfl", raw, name=name)
-    return cast(NflSiteData, model), body
-
-
 def load_mlb_site_payload(source: Path) -> tuple[MlbSiteData, bytes]:
     """Read and validate `source` against the MLB site-data contract."""
     model, body = load_sport_payload("mlb", source)
-    return cast(MlbSiteData, model), body
-
-
-def mlb_site_payload_from_bytes(
-    raw: bytes, *, name: str = MLB_DATA_FILE
-) -> tuple[MlbSiteData, bytes]:
-    """Validate `raw` mlb-data.json bytes against the MLB contract."""
-    model, body = sport_payload_from_bytes("mlb", raw, name=name)
     return cast(MlbSiteData, model), body
 
 
@@ -633,13 +604,29 @@ def _copy_allowed(relative: Path) -> bool:
     return len(relative.parts) > 1 and (relative.parts[0], relative.suffix) in FOLDER_COPY_SUFFIXES
 
 
+# A quoted string (kept, whatever it holds) or a comment. The strings come first so that a
+# "/*" inside one never starts a comment.
+_CSS_STRING_OR_COMMENT_RE = re.compile(
+    r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|/\*.*?\*/""", re.DOTALL
+)
+
+
+def strip_css_comments(css: str) -> str:
+    """`css` without its comments and the blank lines they leave. The rules are untouched."""
+    bare = _CSS_STRING_OR_COMMENT_RE.sub(
+        lambda m: "" if m.group().startswith("/*") else m.group(), css
+    )
+    return re.sub(r"\n\s*\n", "\n", bare).lstrip()
+
+
 def _copy_site_source(
     site_src: Path, out_dir: Path, *, sports: frozenset[str] | None = None
 ) -> list[str]:
     """Copy every non-dotfile under `site_src` whose suffix is in
     COPY_SUFFIXES (or, in its top-level folder, FOLDER_COPY_SUFFIXES) into
     `out_dir`, preserving relative paths (the allowlists also block any CSV/data
-    dump from ever reaching dist/site, T-04-14).
+    dump from ever reaching dist/site, T-04-14). Stylesheets ship without their
+    comments, which are about a third of the source file.
     """
     copied: list[str] = []
     for path in sorted(site_src.rglob("*")):
@@ -656,7 +643,10 @@ def _copy_site_source(
             continue
         dest = out_dir / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, dest)
+        if path.suffix == ".css":
+            dest.write_bytes(strip_css_comments(path.read_text(encoding="utf-8")).encode("utf-8"))
+        else:
+            shutil.copy2(path, dest)
         copied.append(relative.as_posix())
     return copied
 

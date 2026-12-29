@@ -82,7 +82,6 @@ _CFB_BLOCKS = ("telecasts", "telecasts_unrated", "telecasts_scheduled")
 _CFB_COLUMNS = ("season", "date", "kickoff", "week", "away_team", "home_team", "network", "crew")
 _NFL_BLOCKS = ("games", "upcoming")
 _NFL_COLUMNS = ("season", "week", "date", "kickoff", "away", "home", "network", "slot", "crew")
-_NFL_OPTIONAL_COLUMNS = ("away_name", "home_name")
 
 League = Literal["cfb", "nfl"]
 Stage = Literal["upcoming", "played"]

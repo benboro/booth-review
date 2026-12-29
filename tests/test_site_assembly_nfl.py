@@ -133,7 +133,8 @@ _COVERAGE_SHA256 = "1d3cfc66d673c021045d2d225b89daa91999bb4698e5de461f761eb2a924
 # its site-data cache-bust version (diffed against origin/main, one changed line).
 # Re-pinned for TBD CFP games (2026-12-17): contract 2.12.0 moves the index only through its
 # site-data cache-bust version.
-_INDEX_PRE_PHASE_SHA256 = "b4e35a195bea0b0b217ae39f08b8770febac0ce8c2bb4a5e8a8d87423fa16ad3"
+# Re-pinned for the early data download (2026-12-28): the data-init.js script tag (1 added line).
+_INDEX_PRE_PHASE_SHA256 = "7f26fdd3748f8c14ac080d866099b4e7d46457f6d8a37a2034fdc36c01cb5000"
 
 _CANARY = "invented-nfl-canary-key-0001"
 _META_OFF = '<meta name="booth-review-sports" content="cfb">'
@@ -361,7 +362,7 @@ def _tree(root: Path) -> dict[str, bytes]:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
-def _add(out: Path, source: Path = NFL_FIXTURE) -> sa.NflRefreshResult:
+def _add(out: Path, source: Path = NFL_FIXTURE) -> sa.SportRefreshResult:
     return add_nfl_to_site(
         site_out=out, site_src=SITE_SRC, docs=DOCS, nfl_payload=load_nfl_site_payload(source)
     )

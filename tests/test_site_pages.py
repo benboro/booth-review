@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 
 from booth_review.build.pages import (
-    CREDIT_ITEMS,
     NAV,
     THEME_TOGGLE_HTML,
     csp_for,
@@ -86,7 +85,12 @@ def test_footer_html_has_credit_line_once_and_nav_and_credit_links() -> None:
     footer = footer_html(freshness)
 
     plain = _strip_tags(footer)
-    for item in CREDIT_ITEMS:
+    for item in (
+        "Viewership: RatingsReference.com (CC BY 4.0), modified: filtered and "
+        "joined with crew and game data",
+        "Crews: 506 Sports",
+        "Data provided by CollegeFootballData.com",
+    ):
         assert plain.count(item) == 1
     assert footer.count('class="credit-item"') == 3
     assert " · " not in plain
@@ -339,8 +343,8 @@ def test_write_pages_writes_both_files(tmp_path: Path) -> None:
 
 _METHODOLOGY_MD = REPO_ROOT / "docs" / "methodology.md"
 
-# Tooltip-only facts moved to the detail panel in 628784b (chart.js
-# `hoverText`): the time slot, the era/measurement label, and the flags.
+# Tooltip-only facts moved to the detail panel in 628784b: the time slot, the
+# era/measurement label, and the flags.
 _NOT_IN_HOVER_RE = re.compile(r"\bslots?\b|\beras?\b|Adobe|\bflags?\b", re.IGNORECASE)
 
 

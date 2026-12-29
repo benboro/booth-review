@@ -841,7 +841,7 @@ def test_non_finite_floats_are_rejected_by_position(block: str, column: str, bad
 
 
 def test_bare_nan_in_a_file_fails_by_position_only() -> None:
-    from booth_review.build.site_assembly import nfl_site_payload_from_bytes
+    from booth_review.build.site_assembly import sport_payload_from_bytes
     from booth_review.errors import SiteBuildError
 
     payload = _load()
@@ -849,7 +849,7 @@ def test_bare_nan_in_a_file_fails_by_position_only() -> None:
     raw = json.dumps(payload).encode("utf-8")
     assert b"NaN" in raw
     with pytest.raises(SiteBuildError) as err:
-        nfl_site_payload_from_bytes(raw)
+        sport_payload_from_bytes("nfl", raw)
     assert "viewership.viewership_se[0]: must be finite" in str(err.value)
 
 

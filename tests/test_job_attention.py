@@ -14,7 +14,6 @@ import pytest
 from booth_review.job.attention import (
     _506_NFL_WEEK_URL_RE,
     _LINE_RE,
-    ATTENTION_TITLE,
     REMINDER_AA_CFB_URL,
     REMINDER_AA_NFL_URL,
     REMINDER_ESPNPR_CFB_URL,
@@ -52,10 +51,6 @@ from booth_review.job.attention import (
 )
 
 _NOW = datetime(2026, 10, 15, 0, 10, tzinfo=UTC)
-
-
-def test_attention_title_is_fixed() -> None:
-    assert ATTENTION_TITLE == "booth-review job: needs attention"
 
 
 # -- constructors ---------------------------------------------------------------------

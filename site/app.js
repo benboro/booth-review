@@ -9,11 +9,10 @@
  * every piece of dynamic text below is a DOM attribute/property assignment
  * against already-static HTML, never a markup-injecting API.
  *
- * D-22: `tooltipMode` (default `chart.js`'s `TOOLTIP_MODE`) drives the
- * custom HTML tooltip shown on `plotly_hover`/hidden on `plotly_unhover` --
+ * D-22: the custom HTML tooltip is shown on `plotly_hover`/hidden on `plotly_unhover` --
  * only when the pointer has real hover capability (`hoverNoneMedia`); a
  * touch device keeps tap-to-open-panel and never sees it. The hover ring
- * (notes-6) marks the hovered dot in both modes. `clearHover()` (tooltip +
+ * (notes-6) marks the hovered dot. `clearHover()` (tooltip +
  * ring) runs at the start of every `render()`, when the detail panel opens,
  * on page scroll/resize, on zoom/pan (`plotly_relayout`), and when the
  * pointer leaves the chart entirely.
@@ -21,9 +20,9 @@
 
 import { prepareData } from './modules/data.js';
 import { currentTheme, onThemeChange } from './modules/theme.js';
-import { defaultState, computeView, toggleFamilyNetworks, familyOnlyPatch, axisPatch, yPatch, describePickChange } from './modules/select.js';
+import { computeView, toggleFamilyNetworks, familyOnlyPatch, axisPatch, yPatch, describePickChange } from './modules/select.js';
 import { encodeState, decodeState } from './modules/url-state.js';
-import { buildFigure, renderChart, bindChartEvents, scatterAtHome, resetScatterZoom, TOOLTIP_MODE } from './modules/chart.js';
+import { buildFigure, renderChart, bindChartEvents, scatterAtHome, resetScatterZoom } from './modules/chart.js';
 import { initTopbar, renderTopbar, renderMapShapeLegend } from './modules/topbar.js';
 import { initFilters, renderFilters } from './modules/filters.js';
 import { initLegend, renderLegend } from './modules/legend.js';
@@ -97,11 +96,6 @@ const mobileMedia = window.matchMedia(PHONE_QUERY);
 /** True on a touch device with no real hover capability (D-22): these
  * devices keep tap-to-open-panel and never show the hover tooltip. */
 const hoverNoneMedia = window.matchMedia('(hover: none)');
-
-/** The custom HTML tooltip's current mode (D-22); `__testHooks.setTooltipMode`
- * is the only way a test flips it to `'plotly'` at runtime. */
-let tooltipMode = TOOLTIP_MODE;
-
 
 // D-22 close triggers: the custom HTML tooltip hides on scroll (the anchored
 // dot's own screen position moves under it) and when the pointer leaves the
@@ -252,7 +246,6 @@ function currentEnv() {
     theme: currentTheme(),
     mobile: mobileMedia.matches,
     revision,
-    tooltipMode,
     chartWidth: chartEl ? chartEl.clientWidth : undefined,
     chartHeight: chartEl ? chartEl.clientHeight : undefined,
   };
@@ -625,7 +618,6 @@ function bindScatterEvents() {
         const { size, symbol } = ringSpecFromPoint(ev.points && ev.points[0]);
         showHoverRing({ i, clientX, clientY, diameter: hoverRingDiameter(size, symbol) });
       }
-      if (tooltipMode !== 'html') return;
       showTooltip(data, i, {
         axis: state.axis,
         y: state.y,
@@ -686,7 +678,8 @@ async function startCfb(search = location.search) {
   cfbStarted = true;
   let response;
   try {
-    response = await fetch(`site-data.json?v=${encodeURIComponent(version)}`);
+    // data-init.js already started it, unless the page opened on another sport.
+    response = await (window.siteDataEarly ?? fetch(`site-data.json?v=${encodeURIComponent(version)}`));
   } catch {
     showLoadError();
     return;
@@ -889,18 +882,6 @@ async function startCfb(search = location.search) {
       },
       openPanel: (i) => openDetailPanel(i),
       closePanel: () => hideDetailPanel(),
-      // D-22: the only way a test flips the tooltip's mode at runtime,
-      // proving the fallback path (`hoverText`/Plotly's own hovertemplate,
-      // in chart.js) still works end to end.
-      setTooltipMode(mode) {
-        if (mode !== 'html' && mode !== 'plotly') return;
-        tooltipMode = mode;
-        clearHover();
-        render();
-      },
-      get tooltipMode() {
-        return tooltipMode;
-      },
     };
   } catch (err) {
     console.error('booth-review: the chart failed to start', err);

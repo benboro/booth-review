@@ -1,7 +1,6 @@
 """Raw-input loaders for the join layer (JOIN-02..04): every season's cached
 CFBD games, 506 listings, and RR records, read straight from data already
-cached under data/vault/raw/. No HTTP client is built here (T-01-51);
-spike/join.py's private per-season loaders now delegate to these.
+cached under data/vault/raw/. No HTTP client is built here (T-01-51).
 """
 
 from __future__ import annotations

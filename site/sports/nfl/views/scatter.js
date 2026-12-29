@@ -23,7 +23,7 @@ import { gameRow } from '../data.js';
 import { categoryColor } from '../palette.js';
 import { CAUSE_COPY, slotLabel, flagLabels, viewersText, viewersProseText, dateShortText } from '../game-format.js';
 import { apKickoff } from '../../../modules/weekend.js';
-import { ACCENT, DOT_OUTLINE, MUTED, PAGE_BG, DIVIDER, ZERO_LINE } from '../../../modules/palette.js';
+import { ACCENT, DOT_OUTLINE, MUTED, DIVIDER, ZERO_LINE } from '../../../modules/palette.js';
 import { frameConfig, frameLayout } from '../../../modules/chart-frame.js';
 import { showTextTooltip, hideTooltip } from '../../../modules/tooltip.js';
 import { showHoverRing, hideHoverRing, ringSpecFromPoint, hoverRingDiameter } from '../../../modules/hover-ring.js';
@@ -690,7 +690,7 @@ function dateXAxis(model, state, env, th, plotPx) {
   };
 }
 
-function marginXAxis(model, th, env) {
+function marginXAxis(model, th) {
   const c = model.cols;
   let hi = 0;
   for (let i = 0; i < model.n; i++) if (c.final_margin[i] != null) hi = Math.max(hi, Math.abs(c.final_margin[i]));
@@ -722,7 +722,6 @@ function dotOpacity(it) {
 
 function buildFigure(model, state, env, th, items) {
   const picks = computePicks(model, state);
-  const bg = PAGE_BG[th];
   const height = env.mobile ? 440 : 520;
   const margin = marginFor(env.mobile);
   const fontPx = env.mobile ? TICK_FONT_PX.mobile : TICK_FONT_PX.desktop;
@@ -731,7 +730,7 @@ function buildFigure(model, state, env, th, items) {
   const plotW = Math.max((refs.chart.clientWidth || (env.mobile ? 360 : 1100)) - margin.l - margin.r, 100);
   const isDate = state.scatterX === 'date';
   const yAxis = yAxisFor(model, state.scatterY);
-  const xPart = isDate ? dateXAxis(model, state, env, th, plotW) : marginXAxis(model, th, env);
+  const xPart = isDate ? dateXAxis(model, state, env, th, plotW) : marginXAxis(model, th);
 
   const build = (subset, yFn, yaxis) => ({
     type: 'scatter',

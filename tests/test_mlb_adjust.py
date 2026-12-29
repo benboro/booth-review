@@ -11,7 +11,6 @@ from booth_review.mlb.adjust import (
     band_expectations,
     mean_se,
     month_band,
-    residuals,
     stakes_band,
     stakes_band_edges,
     welch_diff,
@@ -53,13 +52,6 @@ def test_thin_band_pools_toward_the_centre() -> None:
     assert exp[2] == (big, 4.0)
 
 
-def test_residual_of_a_null_outcome_or_band_is_null() -> None:
-    frame = _frame([1, 1, None, 1], [1.0, 3.0, 5.0, None])
-    exp = band_expectations(frame, "y", min_n=1)
-    out = residuals(frame, "y", exp)
-    assert out.to_list() == [-1.0, 1.0, None, None]
-
-
 def test_mean_se() -> None:
     assert mean_se(pl.Series([], dtype=pl.Float64)) == (0, None, None)
     n, mean, se = mean_se(pl.Series([1.0, 3.0, None]))
@@ -86,4 +78,3 @@ def test_two_runs_are_bit_identical() -> None:
     first = band_expectations(frame, "y")
     second = band_expectations(frame, "y")
     assert first == second
-    assert residuals(frame, "y", first).to_list() == residuals(frame, "y", second).to_list()

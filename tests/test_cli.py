@@ -18,10 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from booth_review import cli
+from booth_review import seasons
 from booth_review.cli import main, parse_season_spec
 from booth_review.sources.ratingsref.collector import SITEMAP_URL
-from booth_review.sources.sports506.collector import WEEK_LABELS
 
 FIXTURES_RR = Path(__file__).parent / "fixtures" / "ratingsref" / "sitemap_synthetic.xml"
 
@@ -59,60 +58,7 @@ def _remote_log_count(remote: Path) -> int:
     return len(result.stdout.splitlines())
 
 
-def _sports506_responses() -> dict[str, tuple[int, bytes, dict[str, str]]]:
-    responses: dict[str, tuple[int, bytes, dict[str, str]]] = {
-        "https://506sports.com/robots.txt": (404, b"nf", {})
-    }
-    for label in WEEK_LABELS:
-        url = f"https://506sports.com/ncaaf.php?yr=2025&wk={label}"
-        responses[url] = (200, b"<html>ok</html>", {})
-    return responses
-
-
-# -- collect 506 ----------------------------------------------------------------------
-
-
-def test_collect_506_dry_run_prints_18_urls_and_sends_nothing(
-    git_vault, mock_transport_factory, patched_client, capsys
-) -> None:
-    handle = mock_transport_factory({})
-    patched_client(handle)
-
-    exit_code = main(["collect", "506", "--season", "2025", "--dry-run"])
-
-    assert exit_code == 0
-    out = capsys.readouterr().out
-    url_lines = [line for line in out.splitlines() if line.startswith("https://506sports.com/")]
-    assert len(url_lines) == 18
-    assert "new 18" in out
-    assert handle.requests == []
-
-
-def test_collect_506_real_run_commits_and_rerun_is_a_noop(
-    git_vault, mock_transport_factory, patched_client
-) -> None:
-    paths = git_vault
-    remote = paths.vault.parent / "remote.git"
-    responses = _sports506_responses()
-    handle = mock_transport_factory(responses)
-    patched_client(handle)
-
-    exit_code = main(["collect", "506", "--season", "2025"])
-
-    assert exit_code == 0
-    assert _remote_head_subject(remote) == (
-        "collect: sports506 2025 (fetched 18, cached 0, not_modified 0, failed 0)"
-    )
-
-    log_count = _remote_log_count(remote)
-    handle2 = mock_transport_factory(responses)
-    patched_client(handle2)
-
-    exit_code2 = main(["collect", "506", "--season", "2025"])
-
-    assert exit_code2 == 0
-    assert handle2.requests == []
-    assert _remote_log_count(remote) == log_count
+# -- collect: commit scoping ------------------------------------------------------------
 
 
 def test_collect_commit_leaves_unrelated_untracked_vault_files_alone(
@@ -122,9 +68,13 @@ def test_collect_commit_leaves_unrelated_untracked_vault_files_alone(
     draft = paths.vault / "interim" / "draft_untracked.csv"
     draft.parent.mkdir(parents=True, exist_ok=True)
     draft.write_text("not part of this collect\n", encoding="utf-8")
-    patched_client(mock_transport_factory(_sports506_responses()))
+    responses = {
+        "https://ratingsreference.com/robots.txt": (404, b"nf", {}),
+        SITEMAP_URL: (200, FIXTURES_RR.read_bytes(), {}),
+    }
+    patched_client(mock_transport_factory(responses))
 
-    assert main(["collect", "506", "--season", "2025"]) == 0
+    assert main(["collect", "ratingsref", "--season", "2025", "--sitemap-only"]) == 0
 
     def run_git(*args: str) -> str:
         return subprocess.run(
@@ -133,28 +83,7 @@ def test_collect_commit_leaves_unrelated_untracked_vault_files_alone(
 
     assert "interim/draft_untracked.csv" in run_git("status", "--porcelain", "-uall")
     assert "interim/draft_untracked.csv" not in run_git("ls-files")
-    assert "raw/sports506/2025" in run_git("show", "--name-only", "--format=", "HEAD")
-
-
-def test_collect_506_one_404_fetches_others_commits_and_returns_4(
-    git_vault, mock_transport_factory, patched_client, capsys
-) -> None:
-    paths = git_vault
-    responses = _sports506_responses()
-    missing_url = "https://506sports.com/ncaaf.php?yr=2025&wk=5"
-    responses[missing_url] = (404, b"not found", {})
-    handle = mock_transport_factory(responses)
-    patched_client(handle)
-
-    exit_code = main(["collect", "506", "--season", "2025"])
-
-    assert exit_code == 4
-    out = capsys.readouterr().out
-    assert f"failed: {missing_url}" in out
-
-    remote = paths.vault.parent / "remote.git"
-    assert "collect: sports506 2025" in _remote_head_subject(remote)
-    assert (paths.raw / "sports506" / "2025" / "wk-16.html").is_file()
+    assert "raw/ratingsref" in run_git("show", "--name-only", "--format=", "HEAD")
 
 
 # -- collect ratingsref -----------------------------------------------------------------
@@ -546,7 +475,7 @@ def test_collect_with_missing_vault_returns_3(
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("CFBD_API_KEY", raising=False)
 
-    exit_code = main(["collect", "506", "--season", "2025", "--dry-run"])
+    exit_code = main(["collect", "ratingsref", "--season", "2025", "--dry-run"])
 
     assert exit_code == 3
     err = capsys.readouterr().err
@@ -566,7 +495,7 @@ def test_parse_season_spec_rejects_bad_input(text: str) -> None:
         parse_season_spec(text)
 
 
-def test_current_season_ceiling_uses_july_start_season_not_calendar_year(
+def test_current_season_uses_july_start_season_not_calendar_year(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """WR-05: the CLI's own season ceiling must match seasons.season_of's
@@ -577,8 +506,8 @@ def test_current_season_ceiling_uses_july_start_season_not_calendar_year(
         def now(cls, tz: object = None) -> datetime:
             return cls(2026, 2, 1, tzinfo=UTC)
 
-    monkeypatch.setattr(cli, "datetime", _FrozenDateTime)
-    assert cli._current_season_ceiling() == 2025
+    monkeypatch.setattr(seasons, "datetime", _FrozenDateTime)
+    assert seasons.current_season() == 2025
 
 
 def test_parse_season_spec_rejects_next_season_before_july(
@@ -589,6 +518,6 @@ def test_parse_season_spec_rejects_next_season_before_july(
         def now(cls, tz: object = None) -> datetime:
             return cls(2026, 2, 1, tzinfo=UTC)
 
-    monkeypatch.setattr(cli, "datetime", _FrozenDateTime)
+    monkeypatch.setattr(seasons, "datetime", _FrozenDateTime)
     with pytest.raises(argparse.ArgumentTypeError, match=r"\[2013, 2025\]"):
         parse_season_spec("2026")

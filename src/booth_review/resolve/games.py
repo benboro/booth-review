@@ -26,8 +26,6 @@ from booth_review.sources.sports506.parser import Listing506
 MatchConfidence = Literal["exact", "date-shift", "partial", "ambiguous", "none"]
 GameMatchSource = Literal["override", "auto"]
 
-_RR_SLUG_PREFIX = "cfb-"
-
 CONFIDENCE_RANK: dict[str, int] = {
     "exact": 0,
     "date-shift": 1,
@@ -43,22 +41,8 @@ class Match506:
     listings: tuple[Listing506, ...]
 
 
-@dataclass(frozen=True)
-class MatchRR:
-    confidence: MatchConfidence
-    records: tuple[RRRecord, ...]
-
-
 def _pair(a: str, b: str) -> frozenset[str]:
     return frozenset({normalize_team(a), normalize_team(b)})
-
-
-def _rr_slug_pair(record: RRRecord) -> frozenset[str]:
-    return frozenset(normalize_team(_strip_rr_prefix(slug)) for slug in record.telecast.teams)
-
-
-def _strip_rr_prefix(slug: str) -> str:
-    return slug[len(_RR_SLUG_PREFIX) :] if slug.startswith(_RR_SLUG_PREFIX) else slug
 
 
 def match_506(game: CfbdGame, listings: Sequence[Listing506]) -> Match506:
@@ -102,50 +86,6 @@ def match_506(game: CfbdGame, listings: Sequence[Listing506]) -> Match506:
 
     only_group = next(iter(groups.values()))
     return Match506(confidence="partial", listings=tuple(only_group))
-
-
-def match_rr(game: CfbdGame, records: Sequence[RRRecord]) -> MatchRR:
-    """Apply the same match_506 rules to RR telecast.teams slugs and
-    event_date. Duplicate records that resolve to the same game are all
-    returned (JOIN-05); the caller pools their claims for headline selection.
-    """
-    game_et_date = to_et_date(game.start_date)
-    game_pair = _pair(game.away_team, game.home_team)
-    home_tokens = significant_tokens(game.home_team)
-    away_tokens = significant_tokens(game.away_team)
-
-    same_pair = [r for r in records if _rr_slug_pair(r) == game_pair]
-
-    exact = [r for r in same_pair if r.telecast.event_date == game_et_date]
-    if exact:
-        return MatchRR(confidence="exact", records=tuple(exact))
-
-    shifted = [r for r in same_pair if abs((r.telecast.event_date - game_et_date).days) == 1]
-    if shifted:
-        return MatchRR(confidence="date-shift", records=tuple(shifted))
-
-    nearby = [r for r in records if abs((r.telecast.event_date - game_et_date).days) <= 1]
-    partial_candidates = []
-    for r in nearby:
-        record_tokens: set[str] = set()
-        for slug in r.telecast.teams:
-            record_tokens |= significant_tokens(slug)
-        if (home_tokens & record_tokens) and (away_tokens & record_tokens):
-            partial_candidates.append(r)
-
-    if not partial_candidates:
-        return MatchRR(confidence="none", records=())
-
-    groups: dict[tuple[object, ...], list[RRRecord]] = {}
-    for r in partial_candidates:
-        key = (r.telecast.event_date, _rr_slug_pair(r))
-        groups.setdefault(key, []).append(r)
-
-    if len(groups) > 1:
-        return MatchRR(confidence="ambiguous", records=())
-
-    only_group = next(iter(groups.values()))
-    return MatchRR(confidence="partial", records=tuple(only_group))
 
 
 def is_fbs_game(game: CfbdGame) -> bool:

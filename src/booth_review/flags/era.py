@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Literal
 
 from booth_review.errors import ReferenceTableError
+from booth_review.flags.events import _parse_date
 from booth_review.reference import read_reference_csv
 
 ERA_COLUMNS = ("era_id", "label", "start_date", "end_date", "rr_era_ids", "source_url", "note")
@@ -34,19 +35,6 @@ class MeasurementEra:
     rr_era_ids: frozenset[str]
     source_url: str
     note: str
-
-
-def _parse_date(value: str, *, path_name: str, row_id: str, field: str) -> date | None:
-    """An ISO date, or None when blank; a malformed cell raises
-    ReferenceTableError naming the file, row, and field (never a raw
-    ValueError the CLI can't report cleanly).
-    """
-    if not value:
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise ReferenceTableError(f"{path_name}: {row_id}: invalid {field}") from None
 
 
 def load_eras(reference_dir: Path) -> list[MeasurementEra]:

@@ -135,7 +135,7 @@ def test_build_help_exits_0() -> None:
     assert exc.value.code == 0
 
 
-@pytest.mark.parametrize("subcommand", ["teams", "people", "networks", "combined"])
+@pytest.mark.parametrize("subcommand", ["teams", "people"])
 def test_review_subcommand_help_exits_0(subcommand: str) -> None:
     with pytest.raises(SystemExit) as exc:
         main(["review", subcommand, "--help"])
@@ -323,26 +323,6 @@ def test_review_teams_never_commits(build_git_vault: DataPaths) -> None:
     assert _remote_log_count(remote) == log_count_before
 
 
-def test_review_networks_never_commits(build_git_vault: DataPaths) -> None:
-    remote = _remote(build_git_vault)
-    log_count_before = _remote_log_count(remote)
-
-    exit_code = main(["review", "networks"])
-
-    assert exit_code == 0
-    assert _remote_log_count(remote) == log_count_before
-
-
-def test_review_combined_never_commits(build_git_vault: DataPaths) -> None:
-    remote = _remote(build_git_vault)
-    log_count_before = _remote_log_count(remote)
-
-    exit_code = main(["review", "combined"])
-
-    assert exit_code == 0
-    assert _remote_log_count(remote) == log_count_before
-
-
 # -- no HTTP client is ever built on the build/review path -----------------------------------
 
 
@@ -465,10 +445,7 @@ def test_unexpected_build_error_prints_only_its_type(
     ("argv", "module_attr"),
     [
         (["review", "teams"], "resolve_diagnose"),
-        (["review", "networks"], "network_diagnose"),
         (["review", "people"], "people_review"),
-        (["review", "combined"], "build_combined"),
-        (["review", "sample"], "build_sample"),
     ],
 )
 def test_review_commands_that_write_hold_the_vault_lock(

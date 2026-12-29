@@ -7,7 +7,6 @@ before caching and are never extracted here.
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -31,8 +30,6 @@ from booth_review.sources.retrosheet.assets import (
 )
 from booth_review.transport.cache import FreezeGuard, RawCache
 from booth_review.transport.types import FetchRequest, Source
-
-logger = logging.getLogger(__name__)
 
 SOURCE: Source = "mlb_retrosheet"
 _ZIP_MAGIC = b"PK\x03\x04"

@@ -32,14 +32,10 @@ from booth_review.resolve.headline import claim_id, select_headline
 from booth_review.sources.ratingsref.parser import RRClaim, RRRecord
 
 __all__ = [
-    "MLB_RR_CAUSES",
     "RRGameMatch",
     "RRReview",
     "match_mlb_rr",
 ]
-
-#: Why a game has no usable figure ("pending" and "regional" are set by the site builder).
-MLB_RR_CAUSES: Final = ("none", "per_network", "ambiguous_doubleheader", "conflict", "window_level")
 
 _SLUG_DATE_RE = re.compile(r"-\d{4}-\d{2}-\d{2}$")
 # RR team ids carry the league prefix ("mlb-aces"), as CFB ids carry "cfb-".

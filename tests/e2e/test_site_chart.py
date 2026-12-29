@@ -93,7 +93,7 @@ def _inert_dot_point(page: Page, meta: str, index: int = 0) -> dict[str, float]:
 
 _TRACES_JS = (
     "() => document.getElementById('chart').data.map(t => ("
-    "{meta: t.meta, x: t.x, customdata: t.customdata, text: t.text, opacity: t.marker.opacity}))"
+    "{meta: t.meta, x: t.x, customdata: t.customdata, opacity: t.marker.opacity}))"
 )
 
 
@@ -129,13 +129,13 @@ def _layout(page: Page) -> dict[str, Any]:
 
 def _family_traces(traces: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The active traces (dots that pass every fade filter, D-14) -- these
-    are the only traces carrying `customdata`/`text`."""
+    are the only traces carrying `customdata`."""
     return [t for t in traces if str(t["meta"]).startswith("family:")]
 
 
 def _inert_traces(traces: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The filtered-out traces (D-14/D-15) -- `x`/`opacity` only, no
-    `customdata`/`text` (never hovered or clicked)."""
+    `customdata` (never hovered or clicked)."""
     return [t for t in traces if str(t["meta"]).startswith("inert:")]
 
 
@@ -152,14 +152,6 @@ def _dot_x_by_customdata(traces: list[dict[str, Any]]) -> dict[int, float]:
             if customdata is not None:
                 points[customdata] = x
     return points
-
-
-def _hover_text(traces: list[dict[str, Any]], index: int) -> str:
-    for t in _family_traces(traces):
-        for customdata, text in zip(t["customdata"], t["text"], strict=True):
-            if customdata == index:
-                return str(text)
-    raise AssertionError(f"no dot with customdata {index}")
 
 
 def _hover_dot(
@@ -209,16 +201,10 @@ def _hover_dot(
     return point
 
 
-def _use_plotly_tooltip(page: Page) -> None:
-    """Flips `TOOLTIP_MODE` to the D-22 fallback path at runtime
-    (`window.__testHooks.setTooltipMode`) and waits for the highlight
-    trace's own `hovertemplate` to reflect it, so a test reading Plotly's
-    hover label/trace `text` right after this call never races the mode
-    switch's own re-render."""
-    page.evaluate("window.__testHooks.setTooltipMode('plotly')")
-    page.wait_for_function(
-        "document.getElementById('chart').data.at(-1).hovertemplate === '%{text}<extra></extra>'"
-    )
+def _tooltip_text(page: Page, customdata: int) -> str:
+    """The HTML tooltip's visible text after hovering telecast `customdata`'s dot."""
+    _hover_dot(page, customdata)
+    return page.inner_text("#chart-tooltip")
 
 
 def test_default_load_shows_all_dots_no_selection_spread_axis(
@@ -671,52 +657,32 @@ def test_hover_text_stays_minimal_and_drops_methodology_notes(
     test_open_panel_hook_shows_alt_cast_and_combined_feeds, and
     test_panel_time_slot_shown_only_for_saturday_games)."""
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-    traces = _traces(guarded_page)
 
-    dot0 = _hover_text(traces, 0)
+    dot0 = _tooltip_text(guarded_page, 0)
     assert "Lakeview 20 at Northfield 27" in dot0
     assert "Sat. Sept. 7, 2019, 12:00 pm ET" in dot0
     assert "Noon" not in dot0
     assert "Click for details" not in dot0
-    assert dot0.split("<br>")[-1].startswith("Spread:")
+    assert dot0.splitlines()[-1].startswith("Spread:")
     assert "Measurement" not in dot0
     assert "Source" not in dot0
     assert "Selected:" not in dot0
-    # Only the crew lines carry a parenthetical (the role), never a methodology note.
-    assert "(" not in "".join(
-        ln for ln in dot0.split("<br>") if not ln.endswith(("(PBP)", "(Analyst)"))
-    )
+    assert "(" not in dot0
 
-    dot5 = _hover_text(traces, 5)
+    dot5 = _tooltip_text(guarded_page, 5)
     assert "Nielsen + Adobe" not in dot5
     assert "Prime time" not in dot5
     assert "Thursday" not in dot5
 
-    dot7 = _hover_text(traces, 7)
+    dot7 = _tooltip_text(guarded_page, 7)
     assert "Combined across" not in dot7
     assert "Noon" not in dot7
     assert "Afternoon" not in dot7
     assert "Prime time" not in dot7
     # The primary network only (user 2026-11-09): the other outlets are panel-only.
-    assert '<span style="color:#8B8B8B">Other Network</span><br>' in dot7
+    assert "Other Network" in dot7
     assert "Alpha Sports" not in dot7
     assert "Beta Network" not in dot7
-
-
-def test_hover_text_network_line_is_the_primary_only(
-    guarded_page: Page, open_app: Callable[[Page, str], None]
-) -> None:
-    """User 2026-11-09 (superseding SITE-26's slash-joined list): a multi-outlet
-    telecast's text tooltip names the primary network only, colored by its family --
-    the stand-in for a filled pill, since Plotly's hover renderer can't draw one."""
-    open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-    traces = _traces(guarded_page)
-    dot4 = _hover_text(traces, 4)
-    assert '<span style="color:#0072B2">Alpha Sports</span><br>' in dot4
-    assert "Beta Network" not in dot4
-    assert "(also" not in dot4
 
 
 def test_hover_text_strips_nested_network_notes(
@@ -737,10 +703,8 @@ def test_hover_text_strips_nested_network_notes(
         lambda route: route.fulfill(status=200, content_type="application/json", body=body),
     )
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
 
-    traces = _traces(guarded_page)
-    dot0 = _hover_text(traces, 0)
+    dot0 = _tooltip_text(guarded_page, 0)
     assert "Alpha Sports" in dot0
     assert "regional insert package" not in dot0
 
@@ -748,15 +712,12 @@ def test_hover_text_strips_nested_network_notes(
 def test_hover_text_crew_lines_use_name_then_role(
     guarded_page: Page, open_app: Callable[[Page, str], None]
 ) -> None:
-    """Plotly-fallback hover text: one "Name (Role)" line per main-feed crew
-    member, pbp before analyst before sideline/other."""
+    """The tooltip has one name-then-role line per main-feed crew member, pbp
+    before analyst before sideline/other."""
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-    traces = _traces(guarded_page)
-    lines = _hover_text(traces, 0).split("<br>")
-    assert "Dale Harlow (PBP)" in lines
-    assert "Dale Harlow Jr. (Analyst)" in lines
-    assert lines.index("Dale Harlow (PBP)") < lines.index("Dale Harlow Jr. (Analyst)")
+    _hover_dot(guarded_page, 0)
+    lines = guarded_page.locator("#chart-tooltip .crew-line").all_text_contents()
+    assert lines[:2] == ["Dale HarlowPBP", "Dale Harlow Jr.Analyst"]
 
 
 def test_hover_text_shows_the_active_axis_value_without_a_click_hint(
@@ -765,15 +726,14 @@ def test_hover_text_shows_the_active_axis_value_without_a_click_hint(
     """SITE-25: the tooltip's sixth line is the active axis's own value,
     never the other axis's."""
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-    dot11 = _hover_text(_traces(guarded_page), 11)
+    dot11 = _tooltip_text(guarded_page, 11)
     assert "Spread: Stonebridge \u22121.5" in dot11
     assert "Excitement:" not in dot11
     assert "Click for details" not in dot11
 
     guarded_page.click('#axis-toggle button[data-axis="excitement"]')
     guarded_page.wait_for_function("location.search === '?axis=excitement'")
-    dot11 = _hover_text(_traces(guarded_page), 11)
+    dot11 = _tooltip_text(guarded_page, 11)
     assert "Excitement: 3.0" in dot11
     assert "Spread:" not in dot11
 
@@ -915,7 +875,6 @@ def test_hover_snaps_to_highlighted_dot_over_a_coincident_faded_dot(
     (now-faded) family trace. Dot 0 is one of Dale Harlow's two highlighted
     games."""
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
     guarded_page.evaluate("window.__testHooks.setState({people: ['dale-harlow']})")
 
     guarded_page.evaluate(
@@ -938,7 +897,6 @@ def test_faded_dots_take_no_hover_while_a_selection_exists(
     nearer faded dot. Plotly drops `hoverinfo` whenever `hovertemplate` is
     set, so this checks the resolved `_fullData`, not just the input trace."""
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
     full_js = (
         "() => document.getElementById('chart')._fullData"
         ".filter(t => String(t.meta).startsWith('family:')).map(t => t.hoverinfo)"
@@ -965,50 +923,29 @@ def test_faded_dots_take_no_hover_while_a_selection_exists(
     box = guarded_page.locator("#chart").bounding_box()
     assert box is not None
     guarded_page.mouse.move(box["x"] + 2, box["y"] + 2)
-    guarded_page.wait_for_selector(".hoverlayer .hovertext", state="detached")
+    guarded_page.wait_for_selector("#chart-tooltip", state="hidden")
     guarded_page.evaluate("window.__hoverMetas = []")
 
     # Dot 1 is not one of Dale Harlow's games: hovering right on it must never
     # surface its faded family trace -- no family-trace hover event, and no
-    # hover label showing dot 1's own matchup.
-    dot1_matchup = re.sub(r"</?b>", "", _hover_text(_traces(guarded_page), 1).split("<br>")[0])
+    # tooltip showing dot 1's own matchup.
     point1 = _dot_point(guarded_page, 1)
     guarded_page.mouse.move(point1["x"], point1["y"])
     guarded_page.wait_for_timeout(300)
     metas: list[str] = guarded_page.evaluate("window.__hoverMetas")
     assert all(meta == "highlight" for meta in metas)
-    label = "".join(guarded_page.locator(".hoverlayer .hovertext").all_text_contents())
-    assert dot1_matchup not in label
+    assert guarded_page.is_hidden("#chart-tooltip") or "Foxhollow" not in guarded_page.inner_text(
+        "#chart-tooltip"
+    )
 
 
-def test_hover_label_renders_readable_multiline_text_without_literal_markup(
-    guarded_page: Page, open_app: Callable[[Page, str], None]
-) -> None:
-    """T-04-06: the rendered hover label is multi-line (the template's own
-    `<br>` tags render as real line breaks) and never shows literal markup
-    text like `<br>` or `&lt;br&gt;` (previously the whole joined string,
-    including those tags, was HTML-escaped before being handed to Plotly)."""
-    open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-    point = _dot_point(guarded_page, 0)
-    guarded_page.mouse.move(point["x"], point["y"])
-    guarded_page.wait_for_selector(".hoverlayer .hovertext")
-
-    lines = guarded_page.locator(".hoverlayer .hovertext tspan").all_text_contents()
-    joined = "".join(lines)
-    assert len(lines) >= 4, "expected a multi-line hover label"
-    assert "<" not in joined
-    assert "&lt;" not in joined
-    assert "Lakeview" in joined
-
-
-def test_hover_label_resists_injection_from_a_mutated_team_name(
+def test_tooltip_resists_injection_from_a_mutated_team_name(
     guarded_page: Page,
     open_app: Callable[[Page, str], None],
     fixture_raw: dict[str, Any],
 ) -> None:
     """SITE-19/T-04-06: a malicious team name renders as literal text in the
-    hover label (matching the panel/table injection guarantee in
+    tooltip (matching the panel/table injection guarantee in
     tests/e2e/test_site_panel_table.py::test_injection_resistant_team_name_and_javascript_url),
     never as a real `<img>` element, and its `onerror` never executes."""
     mutated = json.loads(json.dumps(fixture_raw))
@@ -1020,28 +957,20 @@ def test_hover_label_resists_injection_from_a_mutated_team_name(
         lambda route: route.fulfill(status=200, content_type="application/json", body=body),
     )
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
 
-    point = _dot_point(guarded_page, 0)
-    guarded_page.mouse.move(point["x"], point["y"])
-    guarded_page.wait_for_selector(".hoverlayer .hovertext")
-
+    text = _tooltip_text(guarded_page, 0)
     assert guarded_page.evaluate("window.__xss") is None
-    assert guarded_page.locator(".hoverlayer img").count() == 0
-    text = "".join(guarded_page.locator(".hoverlayer .hovertext tspan").all_text_contents())
+    assert guarded_page.locator('#chart-tooltip img[src="x"]').count() == 0
     assert "<img" in text
 
 
-def test_hover_label_resists_injection_from_a_mutated_network_name(
+def test_tooltip_resists_injection_from_a_mutated_network_name(
     guarded_page: Page,
     open_app: Callable[[Page, str], None],
     fixture_raw: dict[str, Any],
 ) -> None:
-    """T-04.1-09: a malicious network name is escaped individually before
-    being wrapped in the tooltip's family-colored `<span>` (SITE-26 pill
-    stand-in) -- the surrounding markup is always `<span style="color:HEX">`
-    with HEX pulled only from the FAMILY_COLORS constant, never from data,
-    so it renders as literal text, never a real `<img>` element."""
+    """T-04.1-09: a malicious network name renders as literal text in the
+    tooltip, never a real `<img>` element."""
     mutated = json.loads(json.dumps(fixture_raw))
     mutated["lookups"]["networks"][0]["name"] = '<img src=x onerror="window.__xss=1">'
     body = json.dumps(mutated)
@@ -1051,30 +980,22 @@ def test_hover_label_resists_injection_from_a_mutated_network_name(
         lambda route: route.fulfill(status=200, content_type="application/json", body=body),
     )
     open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
 
-    point = _dot_point(guarded_page, 0)
-    guarded_page.mouse.move(point["x"], point["y"])
-    guarded_page.wait_for_selector(".hoverlayer .hovertext")
-
+    text = _tooltip_text(guarded_page, 0)
     assert guarded_page.evaluate("window.__xss") is None
-    assert guarded_page.locator(".hoverlayer img").count() == 0
-    text = "".join(guarded_page.locator(".hoverlayer .hovertext tspan").all_text_contents())
+    assert guarded_page.locator('#chart-tooltip img[src="x"]').count() == 0
     assert "<img" in text
 
 
-# ---------- D-22: the default HTML tooltip ----------
+# ---------- D-22: the HTML tooltip ----------
 
 
-def test_html_tooltip_is_the_default_and_plotly_label_is_off(
+def test_html_tooltip_shows_and_plotly_label_is_off(
     guarded_page: Page, open_app: Callable[[Page, str], None]
 ) -> None:
-    """D-22: `TOOLTIP_MODE`/`__testHooks.tooltipMode` starts as `'html'`, a
-    hover shows the custom tooltip, and Plotly's own hover label never
-    renders alongside it."""
+    """D-22: a hover shows the custom tooltip, and Plotly's own hover label
+    never renders alongside it."""
     open_app(guarded_page, "")
-    assert guarded_page.evaluate("window.__testHooks.tooltipMode") == "html"
-
     _hover_dot(guarded_page, 0)
 
     assert guarded_page.locator(".hoverlayer .hovertext").count() == 0
@@ -1323,7 +1244,7 @@ def test_html_tooltip_falls_back_to_text_when_an_icon_cannot_be_built(
           const el = document.createElement('div');
           const model = {
             title: 't', dateText: 'd',
-            networks: [{ name: 'N', family: 'other' }], crew: [], crewLines: [],
+            networks: [{ name: 'N', family: 'other' }], crew: [],
             viewersLine: 'v', axisLine: 'a', hint: 'h',
             gameType: { icons: ['playoff', 'nope'], text: 'Summit Bowl, CFP semifinal' },
           };
@@ -1389,25 +1310,6 @@ def test_tooltip_model_adds_excitement_line_for_excitement_y(
     assert result["vRated"][0].startswith("Viewers: ")
     assert result["vUnrated"][0] == result["vUnrated"][1]
     assert result["vUnrated"][0].startswith("No public rating")
-
-
-def test_plotly_fallback_tooltip_shows_game_type_text_without_slot_label(
-    guarded_page: Page, open_app: Callable[[Page, str], None]
-) -> None:
-    """A1/D-10: the plotly-hovertemplate fallback shows the same named text (no
-    slot label) -- text only, it cannot draw an icon."""
-    open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-    traces = _traces(guarded_page)
-
-    assert "Noon" not in _hover_text(traces, 0)
-    assert "Lakeshore Rivalry" in _hover_text(traces, 0)
-    assert "Summit Bowl, CFP semifinal" in _hover_text(traces, 5)
-    assert "Harbor Bowl" in _hover_text(traces, 7)
-    # notes-2 #6: the named game is its own <br> line, not on the date line.
-    lines = _hover_text(traces, 7).split("<br>")
-    assert "Harbor Bowl" not in lines[1]
-    assert lines[2] == "Harbor Bowl"
 
 
 def test_html_tooltip_hides_on_mouse_out_scroll_and_panel_open(
@@ -1587,90 +1489,33 @@ def test_mobile_tap_opens_panel_without_a_hover_tooltip(
     assert mobile_page.is_hidden("#chart-tooltip")
 
 
-def test_tooltip_mode_trace_config(
-    guarded_page: Page, open_app: Callable[[Page, str], None]
-) -> None:
-    """D-22: the default html mode's active (family) traces and the
-    highlight trace carry `hoverinfo: 'none'` (or `'skip'` once a person is
-    selected, D-15) and a falsy `hovertemplate`; switching to the plotly
-    fallback restores `hovertemplate: '%{text}<extra></extra>'` with a
-    `text` array matching `customdata`'s length. Inert traces stay
-    `hoverinfo: 'skip'` with a falsy `hovertemplate` in both modes."""
+def test_tooltip_trace_config(guarded_page: Page, open_app: Callable[[Page, str], None]) -> None:
+    """D-22: the active (family) traces and the highlight trace carry
+    `hoverinfo: 'none'` and no hover text, so Plotly fires hover events but
+    draws no label. Inert and halo traces are always `'skip'`; a person
+    selection fades every family trace to `'skip'` too (D-15)."""
     open_app(guarded_page, "")
     full_js = (
         "() => document.getElementById('chart')._fullData.map(t => "
-        "({meta: t.meta, hoverinfo: t.hoverinfo, hovertemplate: t.hovertemplate, "
-        "text: t.text, customdata: t.customdata}))"
+        "({meta: t.meta, hoverinfo: t.hoverinfo, hovertemplate: t.hovertemplate, text: t.text}))"
     )
+    never_hover = (
+        "inert:",
+        "unrated-inert:",
+        "highlight-halo-unrated-open",
+        "unrated-lead-rim:",
+    )
+    for t in guarded_page.evaluate(full_js):
+        skip = str(t["meta"]).startswith(never_hover)
+        assert t["hoverinfo"] == ("skip" if skip else "none")
+        assert not t["hovertemplate"]
+        assert not t["text"]
 
-    html_full = guarded_page.evaluate(full_js)
-    for t in html_full:
-        if str(t["meta"]).startswith(
-            (
-                "inert:",
-                "unrated-inert:",
-                "highlight-halo-unrated-open",
-                "unrated-lead-rim:",
-            )
-        ):
-            assert t["hoverinfo"] == "skip"
-            assert not t["hovertemplate"]
-        else:
-            assert t["hoverinfo"] == "none"
-            assert not t["hovertemplate"]
-
-    _use_plotly_tooltip(guarded_page)
-
-    # No selection: every family trace is non-empty (12 dots across 4
-    # families) and carries the exact fallback hovertemplate/text. The
-    # highlight trace has zero points here (nobody's highlighted) -- the
-    # vendored Plotly build resets an empty trace's own hovertemplate on
-    # `_fullData` regardless of what was requested, so its string equality
-    # is checked below instead, once a selection makes it non-empty.
-    plotly_full = guarded_page.evaluate(full_js)
-    for t in plotly_full:
-        meta = str(t["meta"])
-        if meta.startswith(
-            (
-                "inert:",
-                "unrated-inert:",
-                "highlight-halo-unrated-open",
-                "unrated-lead-rim:",
-            )
-        ):
-            assert t["hoverinfo"] == "skip"
-            assert not t["hovertemplate"]
-        elif meta.startswith(("family:", "unrated-active:", "lead:", "unrated-lead")):
-            # an empty trace (unrated-active:other) has its template reset by Plotly
-            if t["customdata"]:
-                assert t["hovertemplate"] == "%{text}<extra></extra>"
-                assert len(t["text"]) == len(t["customdata"])
-
-    # A person selection fades every family trace to 'skip' (D-15) and
-    # fills the highlight trace, which now carries the fallback template.
     guarded_page.evaluate("window.__testHooks.setState({people: ['dale-harlow']})")
-    plotly_full_selected = guarded_page.evaluate(full_js)
-    for t in plotly_full_selected:
-        meta = str(t["meta"])
-        if meta.startswith(
-            (
-                "inert:",
-                "family:",
-                "unrated-inert:",
-                "unrated-active:",
-                "lead:",
-                "unrated-lead",
-            )
-        ):
-            assert t["hoverinfo"] == "skip"
-            assert not t["hovertemplate"]
-        elif meta.startswith(("highlight-halo", "unrated-lead-rim:")):
-            assert t["hoverinfo"] == "skip"  # halos are never hoverable
-        else:
-            assert meta in ("highlight", "highlight-unrated")
-            if t["customdata"] and len(t["customdata"]) > 0:
-                assert t["hovertemplate"] == "%{text}<extra></extra>"
-                assert len(t["text"]) == len(t["customdata"])
+    for t in guarded_page.evaluate(full_js):
+        hoverable = t["meta"] in ("highlight", "highlight-unrated")
+        assert t["hoverinfo"] == ("none" if hoverable else "skip")
+        assert not t["hovertemplate"]
 
 
 # D-31: mirrors `site/modules/palette.js`'s ACCENT/PAGE_BG tokens -- a pure
@@ -2164,33 +2009,6 @@ def test_html_tooltip_border_is_primary_family_color(
     assert styles == _BORDER_COLOR["light"]["disney"]
 
 
-def test_plotly_tooltip_border_is_primary_family_color(
-    guarded_page: Page, open_app: Callable[[Page, str], None]
-) -> None:
-    """D-29: the plotly-fallback hover label's own border stroke matches the
-    primary network's family color too, with or without a highlight."""
-    open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-
-    point = _dot_point(guarded_page, 0)
-    guarded_page.mouse.move(point["x"], point["y"])
-    guarded_page.wait_for_selector(".hoverlayer .hovertext path")
-    stroke = guarded_page.eval_on_selector(
-        ".hoverlayer .hovertext path", "el => getComputedStyle(el).stroke"
-    )
-    assert stroke == _BORDER_COLOR["light"]["disney"]
-
-    open_app(guarded_page, "?people=dale-harlow")
-    _use_plotly_tooltip(guarded_page)
-    point = _dot_point(guarded_page, 0)
-    guarded_page.mouse.move(point["x"], point["y"])
-    guarded_page.wait_for_selector(".hoverlayer .hovertext path")
-    stroke = guarded_page.eval_on_selector(
-        ".hoverlayer .hovertext path", "el => getComputedStyle(el).stroke"
-    )
-    assert stroke == _BORDER_COLOR["light"]["disney"]
-
-
 def _token_rgb(page: Page, name: str) -> tuple[float, float, float]:
     css: str = page.evaluate(
         "(n) => { const s = document.createElement('span'); s.style.color = `var(${n})`;"
@@ -2440,18 +2258,6 @@ def test_hover_ring_on_compare_shapes_clears_the_halo(
     box = _assert_ring_on(guarded_page, target["customdata"], point)
     assert box["width"] >= (target["size"] + 3) * math.sqrt(2) + 4
     assert guarded_page.evaluate(line_js) == before
-
-
-def test_hover_ring_shows_in_plotly_fallback_mode(
-    guarded_page: Page, open_app: Callable[[Page, str], None]
-) -> None:
-    """The ring is independent of TOOLTIP_MODE: it shows beside Plotly's own label."""
-    open_app(guarded_page, "")
-    _use_plotly_tooltip(guarded_page)
-    point = _hover_dot(guarded_page, 0, wait_for=_RING_VISIBLE)
-    _assert_ring_on(guarded_page, 0, point)
-    assert guarded_page.locator(".hoverlayer .hovertext").count() >= 1
-    assert guarded_page.is_hidden("#chart-tooltip")
 
 
 def test_hover_ring_never_shows_on_touch(

@@ -74,7 +74,7 @@ def _runtime(
     budget = CfbdBudget(paths.cfbd_ledger, floor=floor, max_calls=max_calls, now=now)
     freeze = FreezeGuard.load(paths.frozen)
     cache = RawCache(paths, client, guards=[budget], freeze=freeze)
-    vault = VaultRepo(paths.vault)
+    vault = VaultRepo(paths.vault, sleep=lambda seconds: None)
     return Runtime(paths=paths, client=client, cache=cache, budget=budget, vault=vault)
 
 
@@ -847,7 +847,7 @@ def test_cli_job_run_dummy_key_never_leaks(
 ) -> None:
     paths = git_vault
     real_now = datetime.now(UTC)
-    season = cli.season_of(real_now.date())
+    season = cli.current_season()
     _seed_required_state(paths, cfbd_month=real_now.strftime("%Y-%m"))
     monkeypatch.setenv("CFBD_API_KEY", "SENTINEL-JOB-KEY-XYZ")
 
@@ -2214,7 +2214,7 @@ def test_auto_resolved_schedule_mode_lowers_the_cfbd_cap(
         schedule_max_calls=JOB_CFBD_SCHEDULE_MAX_CALLS,
     ).run()
     assert runtime.budget is not None
-    assert runtime.budget.run_cap == JOB_CFBD_SCHEDULE_MAX_CALLS
+    assert runtime.budget._max_calls == JOB_CFBD_SCHEDULE_MAX_CALLS
 
 
 def test_cli_job_run_rejects_a_mode_on_a_scheduled_trigger(capsys) -> None:

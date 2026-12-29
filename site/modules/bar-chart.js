@@ -95,7 +95,6 @@ const PHONE_FLY_THICKNESS = 32;
 // non-empty channel piece carries its own 1.5px tone border, and only
 // zero-width pieces get line width 0. Supersedes D-16's 1px separators.
 const SEGMENT_GAP = { desktop: 3, phone: 2 };
-const LABEL_LINE = 18;
 const LABEL_GAP = 2;
 
 // Ranked-bar end markers (UI-SPEC "Shared chart frame"): a filled ellipse in the bar's

@@ -16,10 +16,11 @@ items, counts, commits, build, site or deploy_ready.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -751,7 +752,55 @@ def _run_update(
     )
 
 
+# Every variable the update_vault fixture (and git_vault under it) sets.
+_UPDATE_VAULT_ENV = (
+    "GIT_CONFIG_NOSYSTEM",
+    "GIT_CONFIG_GLOBAL",
+    "BOOTH_REVIEW_VAULT",
+    "BOOTH_REVIEW_REFERENCE",
+    "BOOTH_REVIEW_SITE_SRC",
+    "BOOTH_REVIEW_DOCS",
+    "CFBD_API_KEY",
+)
+
+
+@dataclass
+class _IsolationShared:
+    """What the step cases of the isolation tests share: one pristine vault with
+    its environment, and one CFB-only baseline per CFB scenario."""
+
+    vault: DataPaths | None = None
+    env: dict[str, str] = field(default_factory=dict)
+    baselines: dict[str, _Outcome] = field(default_factory=dict)
+
+
+@pytest.fixture(scope="module")
+def isolation_shared() -> _IsolationShared:
+    return _IsolationShared()
+
+
+@pytest.fixture
+def isolation_vault(
+    request: pytest.FixtureRequest,
+    isolation_shared: _IsolationShared,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> DataPaths:
+    """`update_vault`, built by the first case that asks and reused by the rest.
+    Read-only: every run works on a `_clone_vault` copy. The environment is set
+    again for each case, because monkeypatch undoes it after every test."""
+    if isolation_shared.vault is None:
+        isolation_shared.vault = request.getfixturevalue("update_vault")
+        isolation_shared.env = {name: os.environ[name] for name in _UPDATE_VAULT_ENV}
+    for name, value in isolation_shared.env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.chdir(tmp_path)
+    return isolation_shared.vault
+
+
 def _isolation_runs(
+    baselines: dict[str, _Outcome],
+    scenario: str,
     pristine: DataPaths,
     tmp_path: Path,
     handle_factory: Any,
@@ -759,14 +808,18 @@ def _isolation_runs(
     monkeypatch: pytest.MonkeyPatch,
     step: str,
 ) -> tuple[_Outcome, dict[str, tuple[_Outcome, list[str]]]]:
-    """The CFB-only baseline, then one NFL-bootstrapped run per failure kind,
-    each on its own copy of the pristine vault."""
+    """The CFB-only baseline (run once per CFB scenario; no NFL step runs in it, so
+    it is the same for every `step`), then one NFL-bootstrapped run per failure
+    kind, each on its own copy of the pristine vault."""
     fakes = _NflFakes(calls=[])
     _install_fakes(monkeypatch, fakes)
 
-    base_paths = _clone_vault(pristine, tmp_path / "runs" / "baseline")
-    baseline = _run_update(base_paths, tmp_path / "runs" / "baseline", handle_factory, fake_clock)
-    assert fakes.calls == []  # the baseline vault has no NFL schedules file
+    if scenario not in baselines:
+        root = tmp_path / "runs" / "baseline"
+        base_paths = _clone_vault(pristine, root)
+        baselines[scenario] = _run_update(base_paths, root, handle_factory, fake_clock)
+        assert fakes.calls == []  # the baseline vault has no NFL schedules file
+    baseline = baselines[scenario]
 
     runs: dict[str, tuple[_Outcome, list[str]]] = {}
     for kind in _KINDS:
@@ -843,11 +896,24 @@ def _clean_cfb(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("step", _STEPS)
 def test_isolation_clean_cfb_with_failing_nfl_step_is_exit_4_and_cfb_untouched(
-    update_vault, mock_transport_factory, fake_clock, tmp_path, monkeypatch, step
+    isolation_vault,
+    isolation_shared,
+    mock_transport_factory,
+    fake_clock,
+    tmp_path,
+    monkeypatch,
+    step,
 ) -> None:
     _clean_cfb(monkeypatch)
     baseline, runs = _isolation_runs(
-        update_vault, tmp_path, mock_transport_factory, fake_clock, monkeypatch, step
+        isolation_shared.baselines,
+        "clean",
+        isolation_vault,
+        tmp_path,
+        mock_transport_factory,
+        fake_clock,
+        monkeypatch,
+        step,
     )
 
     assert baseline.exit_code == 0
@@ -874,10 +940,23 @@ def test_isolation_clean_cfb_with_failing_nfl_step_is_exit_4_and_cfb_untouched(
 
 @pytest.mark.parametrize("step", _STEPS)
 def test_isolation_cfb_attention_with_failing_nfl_step_matches_cfb_baseline(
-    update_vault, mock_transport_factory, fake_clock, tmp_path, monkeypatch, step
+    isolation_vault,
+    isolation_shared,
+    mock_transport_factory,
+    fake_clock,
+    tmp_path,
+    monkeypatch,
+    step,
 ) -> None:
     baseline, runs = _isolation_runs(
-        update_vault, tmp_path, mock_transport_factory, fake_clock, monkeypatch, step
+        isolation_shared.baselines,
+        "attention",
+        isolation_vault,
+        tmp_path,
+        mock_transport_factory,
+        fake_clock,
+        monkeypatch,
+        step,
     )
 
     assert baseline.exit_code == 4
@@ -896,15 +975,28 @@ def test_isolation_cfb_attention_with_failing_nfl_step_matches_cfb_baseline(
 
 @pytest.mark.parametrize("step", _STEPS)
 def test_isolation_cfb_failure_with_failing_nfl_step_matches_cfb_baseline(
-    update_vault, mock_transport_factory, fake_clock, tmp_path, monkeypatch, step
+    isolation_vault,
+    isolation_shared,
+    mock_transport_factory,
+    fake_clock,
+    tmp_path,
+    monkeypatch,
+    step,
 ) -> None:
     def _boom(*args: Any, **kwargs: Any) -> Gaps506:
         raise ValueError(_SECRET)
 
     monkeypatch.setattr(f"{RUNNER}.find_506_gaps", _boom)
-    prior = load_state(update_vault.job_state)
+    prior = load_state(isolation_vault.job_state)
     baseline, runs = _isolation_runs(
-        update_vault, tmp_path, mock_transport_factory, fake_clock, monkeypatch, step
+        isolation_shared.baselines,
+        "failure",
+        isolation_vault,
+        tmp_path,
+        mock_transport_factory,
+        fake_clock,
+        monkeypatch,
+        step,
     )
 
     assert "sports506_step_failed" in {i.kind for i in baseline.cfb_items}

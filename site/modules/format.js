@@ -230,7 +230,7 @@ export function rivalryName(data, i) {
 
 /**
  * The one source for the name shown beside a named game's icons in the hover
- * tooltip, its plotly-fallback text, and (via `rivalryName`) the modal (04.10
+ * tooltip and (via `rivalryName`) the modal (04.10
  * D-10). A rivalry shows its name; a bowl its core name (never the sponsor);
  * a CFP game at a bowl "<core>, <round>"; a CFP game elsewhere its round
  * label; a regular non-rivalry game null. A rivalry game is always regular

@@ -79,7 +79,7 @@ _OPEN_LOW = -(10**9)
 _OPEN_HIGH = 10**9
 
 
-def _ranges_overlap(
+def ranges_overlap(
     a_from: int | None, a_to: int | None, b_from: int | None, b_to: int | None
 ) -> bool:
     """True when two inclusive season ranges (None = open-ended) share a season."""
@@ -134,7 +134,7 @@ def load_team_crosswalk(reference_dir: Path) -> list[TeamCrosswalkRow]:
             if (
                 source not in SECOND_TEAM_SOURCES
                 and other_id != cfbd_team_id
-                and _ranges_overlap(season_from, season_to, other_from, other_to)
+                and ranges_overlap(season_from, season_to, other_from, other_to)
             ):
                 raise ReferenceTableError(
                     f"{path.name}: line {line_no}: variant {raw['variant']!r} maps to "

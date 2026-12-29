@@ -35,6 +35,7 @@ def test_cfb_load_never_requests_nfl_data(
     urls = _track(nfl_guarded_page)
     open_flagon_cfb(nfl_guarded_page)
     assert _count(urls, "nfl-data.json") == 0
+    assert _count(urls, "site-data.json") == 1
     assert nfl_guarded_page.evaluate("location.search") == ""
     assert _pressed(nfl_guarded_page, "cfb") == "true"
 
@@ -67,6 +68,26 @@ def test_direct_nfl_never_requests_site_data(
     assert _count(urls, "site-data.json") == 0
     assert _pressed(page, "nfl") == "true"
     assert errors == []
+
+
+def test_site_data_starts_before_the_app_runs(nfl_guarded_page: Page, nfl_site_url: str) -> None:
+    """data-init.js starts the download itself, so it does not wait for app.js."""
+    page = nfl_guarded_page
+    urls = _track(page)
+    page.route("**/app.js", lambda route: route.abort())
+    page.goto(f"{nfl_site_url}/index.html")
+    assert _count(urls, "site-data.json") == 1
+
+
+def test_direct_nfl_then_cfb_requests_site_data_once(
+    nfl_guarded_page: Page, open_nfl_app: Callable[..., None]
+) -> None:
+    page = nfl_guarded_page
+    urls = _track(page)
+    open_nfl_app(page)
+    _click(page, "cfb")
+    page.wait_for_function("window.__testHooks && window.__testHooks.ready === true")
+    assert _count(urls, "site-data.json") == 1
 
 
 def test_cfb_state_round_trip(nfl_guarded_page: Page, open_flagon_cfb: Callable[..., None]) -> None:

@@ -45,8 +45,6 @@ MLB_CAUSES: tuple[str, ...] = (
     "window_level",
 )
 
-MLB_CREW_SOURCES: tuple[str, ...] = ("override", "506", "relay", "wikipedia")
-
 MlbRound = Literal["regular", "wild_card", "division", "lcs", "world_series", "tiebreak"]
 MlbCause = Literal[
     "pending",

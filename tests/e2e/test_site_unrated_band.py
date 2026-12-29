@@ -938,20 +938,3 @@ def test_compare_faded_unrated_marker_is_inert(
     guarded_page.mouse.move(point["x"], point["y"])
     guarded_page.wait_for_timeout(400)
     assert guarded_page.is_hidden("#chart-tooltip")
-
-
-def test_plotly_tooltip_mode_labels_band_marker_with_cause(
-    guarded_page: Page, open_app: Callable[[Page, str], None]
-) -> None:
-    open_app(guarded_page, "")
-    guarded_page.evaluate("window.__testHooks.setTooltipMode('plotly')")
-    guarded_page.wait_for_function(
-        "document.getElementById('chart').data.at(-1).hovertemplate === '%{text}<extra></extra>'"
-    )
-    point = _dot_point(guarded_page, 12)
-    guarded_page.mouse.move(5, 5)
-    guarded_page.evaluate(_WAIT_TWO_FRAMES)
-    guarded_page.mouse.move(point["x"], point["y"], steps=4)
-    guarded_page.wait_for_selector(".hoverlayer .hovertext", timeout=3000)
-    label = guarded_page.text_content(".hoverlayer .hovertext") or ""
-    assert "No public rating; no figure was published" in label

@@ -17,24 +17,15 @@
  * Plotly's own legend is off everywhere (`showlegend: false`); the HTML
  * chip row in `legend.js` replaces it (D-04).
  *
- * `TOOLTIP_MODE` (D-22) picks which of two hover paths `buildFigure` wires
- * up, both fed by the same `tooltip.js` `tooltipModel`:
- *   - 'html' (default): active/highlight traces carry no `text` array and
- *     set `hoverinfo: 'none'`/`hovertemplate: null` (or `'skip'`/`null` for
- *     a person-faded active trace, D-15) -- `hoverinfo: 'none'` still fires
- *     `plotly_hover`/`plotly_click` with no Plotly-drawn label, so
- *     `app.js` can show `tooltip.js`'s custom HTML tooltip instead.
- *   - 'plotly': the exact pre-D-22 trace config -- `text` arrays built by
- *     `hoverText` below and `hovertemplate: '%{text}<extra></extra>'` --
- *     restoring Plotly's own pseudo-HTML hover label.
- * Reverting to 'plotly' is a one-line edit of the constant below; both
- * paths are covered by `tests/e2e/test_site_chart.py`.
+ * The active/highlight traces set `hoverinfo: 'none'`/`hovertemplate: null`
+ * (or `'skip'`/`null` for a person-faded active trace, D-15): `'none'` still
+ * fires `plotly_hover`/`plotly_click` with no Plotly-drawn label, so `app.js`
+ * can show `tooltip.js`'s custom HTML tooltip instead (D-22).
  *
  * The inert trace's `hoverinfo: 'skip'` is paired with `hovertemplate: null`
  * on the same trace update -- both are required to actually suppress hover
  * in this vendored Plotly build (the project's own 04-11 finding, STATE.md)
- * -- so an inert dot never takes a hover or a click (D-15). This trace's
- * config is unaffected by `TOOLTIP_MODE`.
+ * -- so an inert dot never takes a hover or a click (D-15).
  *
  * The "date" axis (04.11, SITE-48) plots each dot at `data.t.dateX` over
  * season blocks: no x title, no N/A strip, no zero line or captions; gap
@@ -48,24 +39,16 @@
  * it and `fitDateAxis` moves or hides it with the season labels.
  *
  * `window.Plotly` is referenced only inside `renderChart`/`bindChartEvents`
- * (never at module scope), so `buildFigure`/`naBand`/`hoverText` stay
+ * (never at module scope), so `buildFigure`/`naBand` stay
  * importable from node for quick checks.
  */
 
-import { ACCENT, DIVIDER, DOT_OUTLINE, FAMILY_COLORS, MUTED, POSTSEASON_BAND, POSTSEASON_LABEL as POSTSEASON_LABEL_COLOR, SURFACE, ZERO_LINE, contrastRatio, familyKey } from './palette.js';
-import { MINUS, boothLabel, escapeHover, logTicks, niceLinearTicks } from './format.js';
-import { tooltipModel } from './tooltip.js';
+import { ACCENT, DIVIDER, DOT_OUTLINE, FAMILY_COLORS, MUTED, POSTSEASON_BAND, POSTSEASON_LABEL as POSTSEASON_LABEL_COLOR, SURFACE, ZERO_LINE, contrastRatio } from './palette.js';
+import { MINUS, logTicks, niceLinearTicks } from './format.js';
 import { POSTSEASON_LABEL, dateAxisLabels, gapDividers, postseasonBands, postseasonLabel, seasonRange, shownBlocks } from './date-axis.js';
 import { gutterPads } from './gutter.js';
 import { EXCITEMENT_CAP, Y_MEASURES, pin, cappedTicks } from './caps.js';
 import { frameLayout, frameConfig, haloText, referenceLine } from './chart-frame.js';
-
-/**
- * One-line fallback switch (D-22): set to 'plotly' to restore Plotly's own
- * hovertemplate label; both paths are covered by
- * tests/e2e/test_site_chart.py.
- */
-export const TOOLTIP_MODE = 'html';
 
 /**
  * Dot opacity tiers (04.7 UI-SPEC tuning of D-02's 100/45/25/15 targets).
@@ -117,20 +100,19 @@ const FALLBACK_PLOT_HEIGHT = 420;
  * trace (notes 2026-11-02). With the casings in a trace beneath all the stars, two
  * overlapping stars shared one merged outline; drawn pairwise, a star in front covers the
  * outline of the star behind it, so each star keeps its whole border. Both points of a pair
- * carry the game's customdata and text, so hover and click hit the game either way.
- * @param {{x: Array, y: Array, customdata: number[], text: string[]}} bucket
+ * carry the game's customdata, so hover and click hit the game either way.
+ * @param {{x: Array, y: Array, customdata: number[]}} bucket
  * @param {{color: string, size: number, opacity: number}} rim
  * @param {{color: string, size: number, opacity: number}} fill
- * @returns {{x: Array, y: Array, customdata: number[], text: string[], color: string[], size: number[], opacity: number[]}}
+ * @returns {{x: Array, y: Array, customdata: number[], color: string[], size: number[], opacity: number[]}}
  */
 export function pairStarsWithRims(bucket, rim, fill) {
-  const out = { x: [], y: [], customdata: [], text: [], color: [], size: [], opacity: [] };
+  const out = { x: [], y: [], customdata: [], color: [], size: [], opacity: [] };
   for (let k = 0; k < bucket.x.length; k += 1) {
     for (const m of [rim, fill]) {
       out.x.push(bucket.x[k]);
       out.y.push(bucket.y[k]);
       out.customdata.push(bucket.customdata[k]);
-      if (bucket.text.length) out.text.push(bucket.text[k]);
       out.color.push(m.color);
       out.size.push(m.size);
       out.opacity.push(m.opacity);
@@ -261,76 +243,18 @@ export function naBand(data, axis, plotPx) {
 }
 
 /**
- * Builds the `<br>`-joined hover text for one telecast (D-22 'plotly'
- * fallback mode only -- the default 'html' mode never calls this and never
- * builds a `text` array at all). Built from the same `tooltip.js`
- * `tooltipModel` the default HTML tooltip renders, so the two modes can
- * never drift on content/order: matchup+score, date+kickoff, then a named
- * game's `namedGameInfo().text` -- the rivalry name, the bowl core name, or
- * "core, round" -- as its own line of plain text (notes-2 #6), since this mode can't draw the HTML
- * tooltip's icons -- and emoji glyphs vary by OS; the time-slot label is
- * panel-only, notes-4 A1),
- * the primary network only (user 2026-11-09), colored by its family --
- * the stand-in for a filled pill in this text-only mode, since Plotly's
- * hover renderer can't draw one, SITE-26), one "Position: Name" line per
- * main-feed crew member, viewers, the active axis value, and a closing
- * "Click for details →" hint. Conferences, the time slot, the full outlet list,
- * the measurement-type badge, era/event flags, and any scoring-source/
- * methodology note are panel-only (SITE-25) -- never repeated here. Each
- * line is built from untrusted data (team/crew/network names) and escaped
- * individually before being joined with the literal `<br>` separators
- * Plotly's pseudo-HTML hover renderer expects (T-04-06): escaping the
- * fully-joined string instead would also escape those `<br>` tags
- * themselves, so Plotly would render the whole tooltip as one unbroken line
- * of visible `&lt;br&gt;` markup rather than as actual line breaks.
- * @param {object} data - a `prepareData` result.
- * @param {number} i - telecast index.
- * @param {{axis: "spread"|"excitement"|"date", y?: "viewers"|"excitement"|"points"|"margin", theme: "light"|"dark"}} opts
- * @returns {string}
- */
-export function hoverText(data, i, { axis, y, theme }) {
-  const model = tooltipModel(data, i, { axis, y });
-  const lines = [];
-
-  lines.push(`<b>${escapeHover(model.title)}</b>`);
-  lines.push(escapeHover(model.dateText));
-  if (model.gameType) lines.push(escapeHover(model.gameType.text));
-
-  // The primary network only (user 2026-11-09), colored by its family,
-  // standing in for a filled pill (SITE-26). The color comes only from the
-  // FAMILY_COLORS constant, never from data.
-  const networkSpans = model.networks.map((net) => {
-    const name = escapeHover(net.name);
-    const color = FAMILY_COLORS[theme][familyKey(net.family)];
-    return `<span style="color:${color}">${name}</span>`;
-  });
-  lines.push(networkSpans.join('/'));
-
-  for (const line of model.crewLines) lines.push(escapeHover(line));
-  const boothLine = boothLabel(data, i);
-  if (boothLine != null) lines.push(escapeHover(boothLine));
-
-  lines.push(escapeHover(model.viewersLine));
-  lines.push(escapeHover(model.axisLine));
-  if (model.scoreLine != null) lines.push(escapeHover(model.scoreLine));
-
-  return lines.join('<br>');
-}
-
-/**
  * Builds the full Plotly figure (traces, layout, config) for the current
  * data/view/state/env (SITE-01, SITE-03, SITE-04, SITE-18, SITE-23, D-14,
  * D-22). Each family contributes two traces -- pushed inert-first, then
  * active-first, so the trace count stays constant across a re-render for a
  * clean `Plotly.react` diff -- followed by the highlight overlay, always
- * last. `env.tooltipMode` (falling back to the module's own `TOOLTIP_MODE`)
- * picks the active/highlight traces' hover config; see the header comment.
+ * last. See the header comment for the traces' hover config.
  * @param {object} data - a `prepareData` result.
  * @param {object} view - a `computeView` result.
  * @param {object} state - shaped like `defaultState(data)`.
  * `env.chartWidth` is the chart div's width in px; the plot width is that
  * minus `MARGIN.l`/`MARGIN.r`, with a phone/desktop fallback while unmeasured.
- * @param {{theme: "light"|"dark", mobile: boolean, revision: number, tooltipMode?: "html"|"plotly", chartWidth?: number, chartHeight?: number}} env
+ * @param {{theme: "light"|"dark", mobile: boolean, revision: number, chartWidth?: number, chartHeight?: number}} env
  * @returns {{traces: object[], layout: object, config: object, dateAxis: object|null}}
  */
 export function buildFigure(data, view, state, env) {
@@ -372,8 +296,6 @@ export function buildFigure(data, view, state, env) {
   const yOf = (i) => (yMode === 'viewers' ? data.t.viewers[i] : pin(valueOf(i), Y_MEASURES[yMode].cap));
   const inBand = (i) => (yMode === 'viewers' ? !data.rated[i] : valueOf(i) == null);
   const bandY = (i) => (yMode === 'viewers' ? data.jitter[i] : data.bandJitter[i]);
-  const hoverOpts = { axis, y: yMode, theme };
-  const tooltipMode = env.tooltipMode ?? TOOLTIP_MODE;
 
   // `view.highlighted` matches trivially against every visible dot when
   // nothing is selected (select.js's own semantics); only draw the overlay
@@ -387,15 +309,9 @@ export function buildFigure(data, view, state, env) {
   // `hovertemplate` is unset, so a skipped trace sets it to null.
   const highlightSet = new Set(highlighted);
 
-  // D-22: html mode never needs a per-dot hover string at all (the custom
-  // tooltip renders straight from `tooltipModel` on `plotly_hover`, in
-  // app.js) -- only the plotly-fallback mode calls `hoverText` and carries a
-  // `text` array on the active/highlight traces.
-  const usePlotlyText = tooltipMode === 'plotly';
-  const activeHoverInfo = usePlotlyText
-    ? (view.hasPersonSelection ? 'skip' : 'all')
-    : (view.hasPersonSelection ? 'skip' : 'none');
-  const activeHoverTemplate = usePlotlyText && !view.hasPersonSelection ? '%{text}<extra></extra>' : null;
+  // D-22: `app.js` renders the tooltip from `tooltipModel` on `plotly_hover`,
+  // so no trace carries hover text.
+  const activeHoverInfo = view.hasPersonSelection ? 'skip' : 'none';
 
   const inertTraces = [];
   const activeTraces = [];
@@ -404,16 +320,16 @@ export function buildFigure(data, view, state, env) {
   const leadTraces = [];
   const leadCasingTraces = [];
   for (const family of data.families) {
-    const active = { x: [], y: [], customdata: [], text: [] };
+    const active = { x: [], y: [], customdata: [] };
     const inert = { x: [], y: [] };
-    const uActive = { x: [], y: [], customdata: [], text: [] };
+    const uActive = { x: [], y: [], customdata: [] };
     const uInert = { x: [], y: [] };
     // Phase 10 D-09: a passing lead-booth (A) game is drawn as a star unless per-person
     // shapes are in use (compare mode). `lead` sits on the main axis, `uLeadFilled` is a
     // band game in a non-Viewers mode (filled), `uLead` is a band game in Viewers mode (hollow).
-    const lead = { x: [], y: [], customdata: [], text: [] };
-    const uLeadFilled = { x: [], y: [], customdata: [], text: [] };
-    const uLead = { x: [], y: [], customdata: [], text: [] };
+    const lead = { x: [], y: [], customdata: [] };
+    const uLeadFilled = { x: [], y: [], customdata: [] };
+    const uLead = { x: [], y: [], customdata: [] };
     for (let i = 0; i < data.n; i += 1) {
       if (!view.visible[i] || data.familyOf[i] !== family) continue;
       if (highlightSet.has(i)) continue;
@@ -427,12 +343,10 @@ export function buildFigure(data, view, state, env) {
           bucket.x.push(x);
           bucket.y.push(bandY(i));
           bucket.customdata.push(i);
-          if (usePlotlyText) bucket.text.push(hoverText(data, i, hoverOpts));
         } else if (view.passesFilters[i]) {
           uActive.x.push(x);
           uActive.y.push(bandY(i));
           uActive.customdata.push(i);
-          if (usePlotlyText) uActive.text.push(hoverText(data, i, hoverOpts));
         } else {
           uInert.x.push(x);
           uInert.y.push(bandY(i));
@@ -444,14 +358,12 @@ export function buildFigure(data, view, state, env) {
         lead.x.push(x);
         lead.y.push(y);
         lead.customdata.push(i);
-        if (usePlotlyText) lead.text.push(hoverText(data, i, hoverOpts));
       } else if (view.passesFilters[i]) {
         active.x.push(x);
         active.y.push(y);
         active.customdata.push(i);
-        if (usePlotlyText) active.text.push(hoverText(data, i, hoverOpts));
       } else {
-        // Filtered-out: no customdata/text needed -- this trace never
+        // Filtered-out: no customdata needed -- this trace never
         // hovers or clicks (D-15).
         inert.x.push(x);
         inert.y.push(y);
@@ -481,10 +393,8 @@ export function buildFigure(data, view, state, env) {
       x: active.x,
       y: active.y,
       customdata: active.customdata,
-      ...(usePlotlyText ? { text: active.text } : {}),
       hoverinfo: activeHoverInfo,
-      hovertemplate: activeHoverTemplate,
-      hoverlabel: { bordercolor: FAMILY_COLORS[theme][family] },
+      hovertemplate: null,
       marker: {
         color: FAMILY_COLORS[theme][family],
         // 04.16 D-01/D-05: passing dots take the announcer-selected size (10px, 1px
@@ -537,10 +447,8 @@ export function buildFigure(data, view, state, env) {
       x: uActive.x,
       y: uActive.y,
       customdata: uActive.customdata,
-      ...(usePlotlyText ? { text: uActive.text } : {}),
       hoverinfo: activeHoverInfo,
-      hovertemplate: activeHoverTemplate,
-      hoverlabel: { bordercolor: color },
+      hovertemplate: null,
       // notes-2 #5 (amends D-03; 04.16: switch is view.enlargeDots): when dots are enlarged a passing unrated game draws exactly
       // like its rated twin (filled 10px family dot, 1px outline); otherwise it stays a ring.
       marker: yMode !== 'viewers'
@@ -566,10 +474,8 @@ export function buildFigure(data, view, state, env) {
       x: bucket.x,
       y: bucket.y,
       customdata: bucket.customdata,
-      ...(usePlotlyText ? { text: bucket.text } : {}),
       hoverinfo: activeHoverInfo,
-      hovertemplate: activeHoverTemplate,
-      hoverlabel: { bordercolor: color },
+      hovertemplate: null,
     });
     // A page-background casing star under each rated lead star keeps it readable among the
     // same-colored dots it overlaps. Plain filled surface star: no marker.line, no open symbol.
@@ -640,22 +546,18 @@ export function buildFigure(data, view, state, env) {
   const hx = [];
   const hy = [];
   const hcustomdata = [];
-  const htext = [];
   const hcolor = [];
   const hsize = [];
   const hsymbol = [];
   const hlineWidth = [];
-  const hborder = [];
   // 04.13: the unrated (band) counterparts, always emitted so the trace count is constant.
   const ux = [];
   const uy = [];
   const ucustomdata = [];
-  const utext = [];
   const ucolor = [];
   const usize = [];
   const usymbol = [];
   const ulineWidth = [];
-  const uborder = [];
   // A highlighted unrated lead (A) game in Viewers mode keeps its empty star (review F1): an
   // open family star in `highlight-unrated`, and the ACCENT highlight as a larger open star
   // beneath it instead of a filled halo. Nothing is filled, so the band shows through.
@@ -678,21 +580,19 @@ export function buildFigure(data, view, state, env) {
   // directly before its shape (scattergl keeps point order within a
   // symbol), so overlapping shapes each keep their whole border instead
   // of sharing one merged outline from a halo trace beneath them all. The
-  // halo point carries the game's customdata and text, so hover and click
-  // land on the game from its rim too.
-  const pushHalo = (arrays, i, x, y, symbol, size, familyColor) => {
+  // halo point carries the game's customdata, so hover and click land on
+  // the game from its rim too.
+  const pushHalo = (arrays, i, x, y, symbol, size) => {
     arrays.x.push(x);
     arrays.y.push(y);
     arrays.customdata.push(i);
-    if (usePlotlyText) arrays.text.push(hoverText(data, i, hoverOpts));
     arrays.color.push(ACCENT[theme]);
     arrays.symbol.push(symbol);
     arrays.size.push(size + 3);
     arrays.lineWidth.push(0);
-    arrays.border.push(familyColor);
   };
-  const hArrays = { x: hx, y: hy, customdata: hcustomdata, text: htext, color: hcolor, symbol: hsymbol, size: hsize, lineWidth: hlineWidth, border: hborder };
-  const uArrays = { x: ux, y: uy, customdata: ucustomdata, text: utext, color: ucolor, symbol: usymbol, size: usize, lineWidth: ulineWidth, border: uborder };
+  const hArrays = { x: hx, y: hy, customdata: hcustomdata, color: hcolor, symbol: hsymbol, size: hsize, lineWidth: hlineWidth };
+  const uArrays = { x: ux, y: uy, customdata: ucustomdata, color: ucolor, symbol: usymbol, size: usize, lineWidth: ulineWidth };
   for (const i of highlighted) {
     if (outOfSeasons(i)) continue;
     const x = xOf(i);
@@ -703,13 +603,11 @@ export function buildFigure(data, view, state, env) {
       // compare shapes; circles take the ACCENT line, other shapes the filled ACCENT halo).
       const familyColor = FAMILY_COLORS[theme][data.familyOf[i]];
       const hollow = symbol === 'star' && yMode === 'viewers' && !view.personShapes && data.boothTier[i] === 1;
-      if (!hollow && symbol !== 'circle') pushHalo(uArrays, i, x, bandY(i), symbol, size, familyColor);
+      if (!hollow && symbol !== 'circle') pushHalo(uArrays, i, x, bandY(i), symbol, size);
       ux.push(x);
       uy.push(bandY(i));
       ucustomdata.push(i);
-      if (usePlotlyText) utext.push(hoverText(data, i, hoverOpts));
       ucolor.push(familyColor);
-      uborder.push(familyColor);
       usymbol.push(hollow ? 'star-open' : symbol);
       usize.push(size);
       // An open symbol draws its line in the marker colour, at the band rings' width.
@@ -724,13 +622,11 @@ export function buildFigure(data, view, state, env) {
     }
     const y = yOf(i);
     const familyColor = FAMILY_COLORS[theme][data.familyOf[i]];
-    if (symbol !== 'circle') pushHalo(hArrays, i, x, y, symbol, size, familyColor);
+    if (symbol !== 'circle') pushHalo(hArrays, i, x, y, symbol, size);
     hx.push(x);
     hy.push(y);
     hcustomdata.push(i);
-    if (usePlotlyText) htext.push(hoverText(data, i, hoverOpts));
     hcolor.push(familyColor);
-    hborder.push(familyColor);
     hsymbol.push(symbol);
     hsize.push(size);
     hlineWidth.push(symbol === 'circle' ? 1.5 : 0);
@@ -762,10 +658,8 @@ export function buildFigure(data, view, state, env) {
     x: ux,
     y: uy,
     customdata: ucustomdata,
-    ...(usePlotlyText ? { text: utext } : {}),
-    hoverinfo: usePlotlyText ? 'all' : 'none',
-    hovertemplate: usePlotlyText ? '%{text}<extra></extra>' : null,
-    hoverlabel: { bordercolor: uborder },
+    hoverinfo: 'none',
+    hovertemplate: null,
     marker: {
       color: ucolor,
       size: usize,
@@ -782,10 +676,8 @@ export function buildFigure(data, view, state, env) {
     x: hx,
     y: hy,
     customdata: hcustomdata,
-    ...(usePlotlyText ? { text: htext } : {}),
-    hoverinfo: usePlotlyText ? 'all' : 'none',
-    hovertemplate: usePlotlyText ? '%{text}<extra></extra>' : null,
-    hoverlabel: { bordercolor: hborder },
+    hoverinfo: 'none',
+    hovertemplate: null,
     marker: {
       color: hcolor,
       size: hsize,
@@ -1289,7 +1181,7 @@ export function fitDateAxis(gd) {
     update['xaxis.ticktext'] = want.ticktext;
   }
   const anns = gd.layout.annotations ?? [];
-  want.seasons.forEach((s, k) => {
+  want.seasons.forEach((s) => {
     const idx = anns.findIndex((a) => a.name === `season-${s.season}`);
     if (idx < 0) return;
     const a = anns[idx];
@@ -1316,7 +1208,7 @@ export function fitDateAxis(gd) {
 /**
  * Binds the chart's Plotly event handlers once: point click (detail panel
  * hook) and hover/unhover (D-22: `app.js` uses these to drive the custom
- * HTML tooltip in the default mode; `hoverinfo: 'none'` on the html-mode
+ * HTML tooltip; `hoverinfo: 'none'` on the
  * active/highlight traces still fires `plotly_hover`/`plotly_unhover` with
  * no Plotly-drawn label -- only `hoverinfo: 'skip'` on an inert/faded trace
  * suppresses the event entirely, D-15). Plotly's own legend-click/

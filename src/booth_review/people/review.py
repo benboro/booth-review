@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import io
 import sys
 from collections import Counter
 from collections.abc import Sequence
@@ -47,9 +46,9 @@ from booth_review.people.registry import (
 )
 from booth_review.people.roles import infer_usual_roles
 from booth_review.reference import reference_dir
+from booth_review.resolve.diagnose import _write_csv
 from booth_review.resolve.inputs import load_506_listings, vault_seasons
 from booth_review.resolve.names import csv_safe, csv_unsafe
-from booth_review.transport.cache import atomic_write_bytes
 from booth_review.vault import VaultRepo
 
 REVIEW_PEOPLE_COLUMNS = (
@@ -181,15 +180,6 @@ def _format_seasons(seasons: frozenset[int]) -> str:
 
 def _format_networks(networks: Counter[str]) -> str:
     return "|".join(sorted(networks))
-
-
-def _write_csv(path: Path, columns: tuple[str, ...], rows: list[dict[str, str]]) -> None:
-    buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=list(columns), lineterminator="\n")
-    writer.writeheader()
-    for row in rows:
-        writer.writerow(row)
-    atomic_write_bytes(path, buf.getvalue().encode("utf-8"))
 
 
 def _write_review_people(paths: DataPaths, pairs: Sequence[SuspiciousPair]) -> None:

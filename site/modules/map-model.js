@@ -24,18 +24,7 @@ import { MAX_COMPARE } from './select.js';
 import { crewPickNames } from './format.js';
 import { buildVenueModel } from './map-venues.js';
 import { countryName, venueAbroad, venueTitle } from './venue.js';
-import {
-  ALBERS_SCALE,
-  ALBERS_TRANSLATE,
-  EDGE_ANCHORS,
-  FALLBACK_ANCHORS,
-  HAWAII_INSET,
-  MAP_HEIGHT,
-  MAP_WIDTH,
-  placeVenue,
-  placeVenues,
-  projectAlbersUsa,
-} from './map-geo.js';
+import { placeVenues } from './map-geo.js';
 export {
   ALBERS_SCALE,
   ALBERS_TRANSLATE,

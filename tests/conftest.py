@@ -99,7 +99,7 @@ def vault_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> DataPaths:
     """Create a throwaway vault under tmp_path and point BOOTH_REVIEW_VAULT at it."""
     vault_root = tmp_path / "vault"
     paths = DataPaths(vault=vault_root)
-    for directory in (paths.raw, paths.interim, paths.processed, paths.ledger, paths.spike):
+    for directory in (paths.raw, paths.interim, paths.processed, paths.ledger):
         directory.mkdir(parents=True, exist_ok=True)
     paths.frozen.write_text(
         json.dumps({"sports506": [], "ratingsref": [], "cfbd": []}), encoding="utf-8"
@@ -123,7 +123,7 @@ def build_vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> DataPaths:
     """
     vault_root = tmp_path / "vault"
     paths = DataPaths(vault=vault_root)
-    for directory in (paths.raw, paths.interim, paths.processed, paths.ledger, paths.spike):
+    for directory in (paths.raw, paths.interim, paths.processed, paths.ledger):
         directory.mkdir(parents=True, exist_ok=True)
     paths.frozen.write_text(
         json.dumps({"sports506": [], "ratingsref": [], "cfbd": []}), encoding="utf-8"
@@ -210,7 +210,7 @@ def git_vault(tmp_path: Path, isolated_git_env: None, monkeypatch: pytest.Monkey
     )
 
     paths = DataPaths(vault=vault)
-    for directory in (paths.raw, paths.interim, paths.processed, paths.ledger, paths.spike):
+    for directory in (paths.raw, paths.interim, paths.processed, paths.ledger):
         directory.mkdir(parents=True, exist_ok=True)
     paths.frozen.write_text(
         json.dumps({"sports506": [], "ratingsref": [], "cfbd": []}), encoding="utf-8"

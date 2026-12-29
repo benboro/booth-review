@@ -21,7 +21,6 @@ from booth_review.errors import (
 from booth_review.sources.cfbd.collector import ENDPOINTS, SEASONLESS_ENDPOINTS, CfbdCollector
 from booth_review.sources.ratingsref.collector import SITEMAP_URL, RatingsRefCollector
 from booth_review.sources.ratingsref.lastmod import load_lastmods
-from booth_review.sources.sports506.collector import WEEK_LABELS, Sports506Collector
 from booth_review.transport.budget import CfbdBudget
 from booth_review.transport.cache import RawCache
 from booth_review.transport.client import PoliteClient
@@ -48,10 +47,6 @@ def _client(handle, *, fake_clock=None) -> PoliteClient:
     return PoliteClient(**kwargs)
 
 
-def _sports506_urls(season: int) -> list[str]:
-    return [f"https://506sports.com/ncaaf.php?yr={season}&wk={label}" for label in WEEK_LABELS]
-
-
 def _cfbd_info_body(remaining: int) -> bytes:
     return json.dumps(
         {
@@ -63,105 +58,6 @@ def _cfbd_info_body(remaining: int) -> bytes:
             "resetAt": "2026-10-01T00:00:00.000Z",
         }
     ).encode()
-
-
-# -- Sports506Collector -------------------------------------------------------
-
-
-def test_sports506_plan_returns_18_requests_in_documented_pattern(
-    vault_paths, mock_transport_factory
-) -> None:
-    handle = mock_transport_factory({})
-    cache = RawCache(vault_paths, _client(handle))
-    collector = Sports506Collector(cache)
-
-    requests = collector.plan(2025)
-
-    assert len(requests) == 18
-    assert requests[0].url == "https://506sports.com/ncaaf.php?yr=2025&wk=0"
-    assert requests[-1].url == "https://506sports.com/ncaaf.php?yr=2025&wk=B"
-    assert requests[0].cache_path == "sports506/2025/wk-00.html"
-    assert requests[16].cache_path == "sports506/2025/wk-16.html"
-    assert requests[-1].cache_path == "sports506/2025/wk-B.html"
-    assert all(req.source == "sports506" and req.season == 2025 for req in requests)
-
-
-def test_sports506_dry_run_empty_vault_reports_all_new_and_sends_nothing(
-    vault_paths, mock_transport_factory
-) -> None:
-    handle = mock_transport_factory({})
-    cache = RawCache(vault_paths, _client(handle))
-    collector = Sports506Collector(cache)
-
-    summary = collector.run(2025, dry_run=True)
-
-    assert summary.planned == 18
-    assert len(summary.new_urls) == 18
-    assert summary.fetched == 0
-    assert summary.dry_run is True
-    assert handle.requests == []
-
-
-def test_sports506_run_fetches_18_pages_and_second_run_is_fully_cached(
-    vault_paths, mock_transport_factory, fake_clock
-) -> None:
-    responses = {"https://506sports.com/robots.txt": (404, b"nf", {})}
-    for url in _sports506_urls(2025):
-        responses[url] = (200, f"<html>{url}</html>".encode(), {})
-    handle = mock_transport_factory(responses)
-    cache = RawCache(vault_paths, _client(handle, fake_clock=fake_clock))
-    collector = Sports506Collector(cache)
-
-    summary = collector.run(2025, dry_run=False)
-
-    assert summary.fetched == 18
-    assert len(handle.requests) == 19  # 18 pages + one robots.txt
-
-    second_summary = collector.run(2025, dry_run=False)
-    assert second_summary.cached == 18
-    assert second_summary.fetched == 0
-    assert len(handle.requests) == 19  # unchanged: no new requests sent
-
-
-def test_sports506_one_404_is_recorded_failed_others_still_fetched(
-    vault_paths, mock_transport_factory, fake_clock
-) -> None:
-    responses = {"https://506sports.com/robots.txt": (404, b"nf", {})}
-    for url in _sports506_urls(2025):
-        responses[url] = (200, b"<html>ok</html>", {})
-    missing_url = "https://506sports.com/ncaaf.php?yr=2025&wk=5"
-    responses[missing_url] = (404, b"not found", {})
-    handle = mock_transport_factory(responses)
-    cache = RawCache(vault_paths, _client(handle, fake_clock=fake_clock))
-    collector = Sports506Collector(cache)
-
-    summary = collector.run(2025, dry_run=False)
-
-    assert summary.failed == 1
-    assert missing_url in summary.failed_urls
-    assert summary.fetched == 17
-
-    lines = [
-        json.loads(line) for line in vault_paths.manifest.read_text(encoding="utf-8").splitlines()
-    ]
-    assert any(line["url"] == missing_url and line["status"] == 404 for line in lines)
-
-
-def test_sports506_frozen_season_dry_run_reports_frozen_miss_and_real_run_raises(
-    vault_paths, mock_transport_factory
-) -> None:
-    vault_paths.frozen.write_text(json.dumps({"sports506": [2025], "ratingsref": [], "cfbd": []}))
-    handle = mock_transport_factory({})
-    cache = RawCache(vault_paths, _client(handle))
-    collector = Sports506Collector(cache)
-
-    dry_summary = collector.run(2025, dry_run=True)
-    assert dry_summary.frozen_miss == 18
-    assert handle.requests == []
-
-    with pytest.raises(FrozenSeasonError):
-        collector.run(2025, dry_run=False)
-    assert handle.requests == []
 
 
 # -- RatingsRefCollector -------------------------------------------------------

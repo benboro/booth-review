@@ -25,8 +25,6 @@ from zoneinfo import ZoneInfo
 from booth_review.nfl.layout import nfl_506_url
 from booth_review.sources.sports506.collector import WEEK_LABELS
 
-ATTENTION_TITLE = "booth-review job: needs attention"
-
 # Whitelisted characters for any single attention line: letters, digits,
 # space, and a small fixed set of punctuation a count-only sentence needs.
 # No "?", "=", "@", or newline can ever match -- the exact shapes a URL

@@ -16,11 +16,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          # The cache key changes with every version bump, so it was never hit,
+          # and saving it took longer than the downloads it would have spared.
+          enable-cache: false
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
-      - run: uv run pytest
+      - run: uv run pytest -n 4
       # The site's CFBD key-leak guard only greps when a key is configured.
       # CI holds no real key (and never gets one as a secret), so this step
       # sets a synthetic canary instead: any build path that read the
@@ -34,10 +38,57 @@ jobs:
           printf '%s\n' "$out"
           printf '%s\n' "$out" | grep -qx 'cfbd key check: passed'
 
+  e2e-gate:
+    # A merge to main usually lands the exact tree its pull request already
+    # tested, so repeating the browser suite there proves nothing new. This
+    # job says skip only when all of these hold: the pushed commit is the merge
+    # of one pull request, main had not moved past that branch, both trees are
+    # identical, and every e2e shard passed on the branch's last commit.
+    # Anything else, an API error included, leaves `run` unset and e2e runs.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - name: Compare the pushed tree with the tested pull request
+        id: compare
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          head="$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA) | .head.sha] | join(" ")')"
+          echo "merged pull request head: ${head:-none}"
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          # The pull request run tests the branch merged into main, which is the
+          # branch's own tree only if the branch already contains main.
+          behind="$(gh api "$api/compare/$BEFORE...$head" --jq .behind_by)"
+          pushed_tree="$(gh api "$api/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          tested_tree="$(gh api "$api/git/commits/$head" --jq .tree.sha)"
+          shards="$(gh api "$api/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.name | startswith("e2e (")) | "\(.name)=\(.conclusion)"] | unique | join(" ")')"
+          echo "commits on main missing from the branch: $behind"
+          echo "pushed tree: $pushed_tree"
+          echo "tested tree: $tested_tree"
+          echo "shards: $shards"
+          if [[ "$behind" == 0 && -n "$pushed_tree" && "$pushed_tree" == "$tested_tree" \
+                && "$shards" == "e2e (1)=success e2e (2)=success e2e (3)=success e2e (4)=success" ]]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "e2e skipped: this tree passed on the pull request"
+          fi
+
   e2e:
-    # The browser suite split four ways (tests/e2e/conftest.py hashes each
-    # test id into one shard), so the shards run in parallel instead of one
+    # The browser suite split four ways (tests/e2e/e2e_shards.py gives each
+    # test file to one shard), so the shards run in parallel instead of one
     # ~28-minute job. Together they run every e2e test exactly once.
+    # !cancelled() lets e2e run when the gate was skipped (a pull request) or failed.
+    needs: e2e-gate
+    if: ${{ !cancelled() && needs.e2e-gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     # A shard takes 10-14 minutes; without a cap a stuck one runs until the
     # runner is lost (49 minutes on 2026-11-16) or GitHub's 6-hour default.
@@ -56,6 +107,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          enable-cache: false
       - run: uv sync --locked
       - run: uv run pytest -m e2e -n 4 --tracing retain-on-failure --output test-results
         env:

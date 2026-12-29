@@ -282,10 +282,6 @@ def count_status(
         counts[name] = counts.get(name, 0) + 1
 
 
-def empty_counts() -> Mapping[str, int]:
-    return dict.fromkeys(COUNT_KEYS, 0)
-
-
 def apply_aa_to_games(
     frame: pl.DataFrame,
     match: AaMatch,

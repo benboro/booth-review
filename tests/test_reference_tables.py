@@ -28,7 +28,7 @@ from booth_review.build.second_sources import (
     GATE_OVERRIDE_COLUMNS,
     NETWORK_ACCEPT_COLUMNS,
     load_gate_overrides,
-    load_network_accepts,
+    load_network_accept_lines,
 )
 from booth_review.build.venues import VENUE_LOCATION_COLUMNS, load_venue_locations
 from booth_review.contract.models import crew_source_url_problem
@@ -122,7 +122,7 @@ KNOWN_TABLES: dict[str, tuple[tuple[str, ...] | None, Loader | None]] = {
     "crew_overrides.csv": (CREW_OVERRIDE_COLUMNS, load_crew_overrides),
     "cfp_slots.csv": (CFP_SLOT_COLUMNS, load_cfp_slots),
     "venue_locations.csv": (VENUE_LOCATION_COLUMNS, load_venue_locations),
-    "second_source_network_accepts.csv": (NETWORK_ACCEPT_COLUMNS, load_network_accepts),
+    "second_source_network_accepts.csv": (NETWORK_ACCEPT_COLUMNS, load_network_accept_lines),
     "second_source_gate_overrides.csv": (GATE_OVERRIDE_COLUMNS, load_gate_overrides),
     "nfl_franchises.csv": (NFL_FRANCHISE_COLUMNS, load_nfl_franchises),
     "nfl_team_crosswalk.csv": (NFL_TEAM_CROSSWALK_COLUMNS, load_nfl_team_crosswalk),

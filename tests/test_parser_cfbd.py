@@ -20,7 +20,6 @@ from booth_review.sources.cfbd.parser import (
     parse_lines,
     parse_media,
     parse_rankings,
-    parse_teams,
     parse_venues,
     parse_wp_pregame,
 )
@@ -203,18 +202,6 @@ def test_parse_rankings_poll_names_kept_verbatim() -> None:
     top_25 = next(p for p in poll_weeks[0].polls if p.poll == "Example Top 25")
     assert top_25.ranks[0].school == "Northfield State"
     assert top_25.ranks[0].rank == 1
-
-
-def test_parse_teams_returns_typed_rows() -> None:
-    content = (FIXTURES / "teams_fbs.json").read_bytes()
-    teams = parse_teams(content)
-    assert len(teams) == 4
-    assert {t.school for t in teams} == {
-        "Northfield State",
-        "Lakeshore Tech",
-        "Riverside Poly",
-        "Granite College",
-    }
 
 
 # -- venue_id on games and parse_venues (phase 04.18) -----------------------------------
